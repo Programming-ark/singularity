@@ -19,7 +19,7 @@ How did it get here?
 How is it allowed to evolve?
 ```
 
-Instead of relying on branch naming conventions, code reviews, and team agreements to enforce repository boundaries, Singularity introduces ownership domains, lineage tracking, reflections, scopes, and governed handoffs.
+Instead of relying on branch naming conventions, code reviews, and team agreements to enforce repository boundaries, Singularity introduces ownership domains, lineage tracking, reflections, and governed handoffs.
 
 Git remains the source of truth for history.
 
@@ -59,7 +59,6 @@ Ownership
 Governance
 Domains
 Handoffs
-Scopes
 Responsibilities
 ```
 
@@ -80,8 +79,6 @@ Domains
     ↓
 Reflections
     ↓
-Scopes
-    ↓
 Lineage
     ↓
 Handoffs
@@ -97,9 +94,11 @@ The movement of work between ownership boundaries becomes explicit, governed, an
 | ------------------ | ---------------------------------------------------------------------- |
 | Domain             | An ownership boundary responsible for a section of the repository.     |
 | Reflection         | A governed logical branch representing a specific body of work.        |
-| Scope              | Describes a specific focus area within a reflection.                   |
+| Tag                | A descriptive label for categorizing and finding reflections.          |
+| Scope              | The bounds of a reflection's work, defined by its hierarchy, description, and owned paths. |
 | Lineage            | Parent-child relationships between reflections and ownership contexts. |
 | Handoff            | A governed ownership transition between domains.                       |
+| Consolidation      | Applying a reflection's work to its parent logical branch.             |
 | Root Context       | A top-level ownership context with no parent, such as `main` or `production`. |
 | Migration          | A governed promotion between root contexts.                             |
 | Workspace Context  | The active logical branch projected into the developer workspace.      |
@@ -202,8 +201,7 @@ Example:
 singularity reflection create \
     --name user-signin \
     --domain users \
-    --scope signin \
-    --scope jwt
+    --description "Implement user sign-in and JWT authentication."
 ```
 
 Result:
@@ -217,15 +215,13 @@ main
 The reflection inherits ownership from its parent context. In this example,
 `--domain users` selects the `users` domain branch as the parent.
 
-Scopes describe the purpose of the work.
-
 Creation infers lineage from the active context. Use `--domain` to select the
-owning domain when starting from the repository root. Repeat `--scope` to
-describe distinct areas of work. You can also set `--description` and
-`--priority`.
+owning domain when starting from the repository root. Use the required
+`--description` to explain
+why the reflection exists. You can also set `--priority`.
 
 Use `singularity reflection list` to see names, domains, statuses, and parents.
-It supports filters for domain, scope, status, and text search. Use
+It supports filters for domain, status, and text search. Use
 `singularity reflection show --lineage <name-or-id>` for the full record and
 its lineage. Both commands support table, JSON, and YAML output.
 
@@ -237,34 +233,35 @@ deletion. Reflection metadata is stored in `.singularity/reflections.json`.
 
 ---
 
-# Scopes
+# Reflection Scope and Tags
 
-Scopes describe what a reflection is intended to accomplish.
+A reflection's scope comes from its position in the hierarchy, its description,
+and its owned paths. Owned paths define the governance boundary for files.
 
-Example:
-
-```text
-signin
-jwt
-profile
+```yaml
+owned_paths:
+  - users/auth/**
 ```
 
-Domains define ownership.
-
-Scopes define intent.
-
-Example:
+If JWT work needs its own governance behavior, represent it as a child
+reflection under `auth`. Its position records which work it belongs to.
 
 ```text
-Domain:
-    users
-
-Scopes:
-    signin
-    jwt
+users
+└── auth
+    └── jwt
 ```
 
-Governance policies may use scopes to validate work against its intended purpose.
+The planned metadata model uses tags for categorization, filtering, and discovery.
+
+```yaml
+tags:
+  - signin
+  - jwt
+```
+
+Tags have no effect on ownership, lineage, policy inheritance, handoffs,
+consolidation, or permissions.
 
 ---
 
@@ -355,7 +352,29 @@ Violations trigger governance actions instead of silently entering repository hi
 
 ---
 
-# Cross-Domain Handoffs
+# Consolidation and Handoffs
+
+**Consolidation applies a reflection's work to its parent logical branch.**
+For example, consolidating `user-signin` applies its work to `users`, its
+parent. Lineage determines the destination.
+
+Select a reflection with `singularity reflection context <name-or-id>`, then
+run `singularity reflection consolidate`. See the
+[reflection command guide](docs/reflection-commands.md) for usage.
+The command checks lineage and domain ownership, then fast-forwards the parent
+through the reflection's linear commit history. It leaves the active context in
+place. When the parent has diverged or the reflection contains a merge in the
+history being applied, consolidation stops and leaves both branch tips intact.
+
+If the cross-domain strategy is **Handoff**, changes owned by another domain
+register a pending handoff to that domain and block consolidation. Inspect the
+records with `singularity reflection show --handoffs <name-or-id>`.
+
+**A handoff routes work to the domain that owns it.** If `user-signin` needs
+a change under `finance/`, the `users` domain sends a handoff request to
+`finance` for that change. Ownership determines the destination.
+
+## Cross-Domain Handoff Workflow
 
 Many changes naturally cross ownership boundaries.
 
@@ -400,8 +419,8 @@ A migration promotes governed work between root contexts, such as `main` and
 
 | Transition | Where work moves |
 | --- | --- |
-| Consolidation | From a reflection into its parent context. |
-| Handoff | Between ownership domains. |
+| Consolidation | Applies work to the parent logical branch identified by lineage. |
+| Handoff | Routes work across ownership boundaries to the domain responsible for it. |
 | Migration | From one root context into another. |
 
 A migration record identifies its source, destination, creator, and status.
@@ -506,7 +525,6 @@ Examples:
 ```text
 Domain Created
 Reflection Created
-Scope Added
 Handoff Requested
 Handoff Approved
 Policy Updated

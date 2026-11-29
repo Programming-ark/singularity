@@ -80,6 +80,10 @@ func (r *Reflections) Show(name string) (Reflection, error) {
 
 func (r *Reflections) Create(draft Reflection) error {
 	name, domain := strings.TrimSpace(draft.Name), strings.TrimSpace(draft.Domain)
+	description := strings.TrimSpace(draft.Description)
+	if description == "" {
+		return fmt.Errorf("reflection description is required (--description)")
+	}
 	priority := draft.Priority
 	if priority == "" {
 		priority = "normal"
@@ -146,7 +150,7 @@ func (r *Reflections) Create(draft Reflection) error {
 		records[name] = Reflection{
 			ID: "ref-" + rand.Text(), Name: name, Domain: owner, Parent: parent,
 			Status: reflectionActive, Scopes: uniqueScopes, Priority: priority,
-			Description: strings.TrimSpace(draft.Description),
+			Description: description,
 		}
 		if err := r.write(records); err != nil {
 			return errors.Join(err, r.repo.Storer.RemoveReference(ref))
@@ -167,6 +171,11 @@ func (r *Reflections) Archive(identifier, reason string, force bool) error {
 		if record.Status == "Blocked" && !force {
 			return fmt.Errorf("reflection %q is blocked; resolve the block or specify --force", record.Name)
 		}
+		if !force {
+			if err := r.checkPendingHandoffs(record); err != nil {
+				return err
+			}
+		}
 		record.Status = reflectionArchived
 		record.ArchiveReason = strings.TrimSpace(reason)
 		records[record.Name] = record
@@ -184,6 +193,9 @@ func (r *Reflections) Delete(identifier, reason string, force bool) error {
 			return err
 		}
 		name := target.Name
+		if err := r.checkPendingHandoffs(target); err != nil {
+			return err
+		}
 		for _, record := range records {
 			if record.Parent == name {
 				return fmt.Errorf("reflection %q is the parent of %q", name, record.Name)
@@ -285,7 +297,11 @@ func (r *Reflections) read() (map[string]Reflection, error) {
 }
 
 func (r *Reflections) write(records map[string]Reflection) error {
-	file, err := os.CreateTemp(filepath.Dir(r.path), "reflections-*.json")
+	return writeRegistry(r.path, records)
+}
+
+func writeRegistry(path string, records any) error {
+	file, err := os.CreateTemp(filepath.Dir(path), "registry-*.json")
 	if err != nil {
 		return err
 	}
@@ -295,8 +311,8 @@ func (r *Reflections) write(records map[string]Reflection) error {
 	if err := errors.Join(encoder.Encode(records), file.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(file.Name(), r.path); err != nil {
-		return fmt.Errorf("publish reflection registry: %w", err)
+	if err := os.Rename(file.Name(), path); err != nil {
+		return fmt.Errorf("publish registry %s: %w", path, err)
 	}
 	return nil
 }

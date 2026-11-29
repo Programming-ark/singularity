@@ -23,18 +23,22 @@ func consolidate(args []string, out io.Writer) error {
 			status = "completed"
 			checks += "\n[x] ownership validated\n[x] parent fast-forwarded"
 		}
-		sections := []terminal.Section{
-			terminal.Section{Body: fmt.Sprintf("Source  %s\nTarget  %s", result.Source, result.Target)},
-		}
+		sections := []terminal.Section{{Body: fmt.Sprintf("Source  %s\nTarget  %s", result.Source, result.Target)}}
 		var blocked error
-		if len(result.Handoffs) > 0 {
+		if result.Blocked {
 			status = "blocked"
-			checks += "\n[ ] cross-domain work requires handoff"
-			sections = append(sections, terminal.Section{Title: "verification", Body: checks},
-				terminal.Section{Title: "handoffs", Body: handoffSummary(result.Handoffs)})
-			blocked = fmt.Errorf("consolidation blocked by cross-domain changes")
-		} else {
-			sections = append(sections, terminal.Section{Title: "verification", Body: checks})
+			checks += "\n[ ] all required handoffs approved"
+			blocked = fmt.Errorf("consolidation blocked until all required handoffs are approved")
+			if result.Rejected {
+				status = "rejected"
+				blocked = fmt.Errorf("consolidation rejected by a required handoff decision")
+			}
+		} else if len(result.Handoffs) > 0 {
+			checks += "\n[x] all required handoffs approved"
+		}
+		sections = append(sections, terminal.Section{Title: "verification", Body: checks})
+		if len(result.Handoffs) > 0 {
+			sections = append(sections, terminal.Section{Title: "handoffs", Body: handoffSummary(result.Handoffs)})
 		}
 		sections = append(sections, terminal.Section{Title: "result", Body: "Status  " + status, Tone: terminal.StatusTone(status)})
 		return errors.Join(terminal.Document(out, "consolidation", sections...), blocked)

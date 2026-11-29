@@ -18,6 +18,8 @@ with `--priority low|normal|high|critical`. The current CLI accepts repeatable
 Run `context` with a name or ID to select the active reflection, or without an
 argument to display it. Selecting a reflection switches the workspace and
 saves and restores snapshots just like `singularity checkout <context>`.
+Files carry across contexts while the destination keeps its own tracked
+contents, saved edits, and saved deletions.
 The selection persists in the managed Git repository and applies to subsequent
 commands. Use `reflection show --snapshot <name-or-id>` to check whether a
 saved workspace is available.
@@ -38,8 +40,14 @@ a name or ID. `--lineage` displays ancestors and direct children.
 
 ```bash
 singularity reflection context auth
+singularity commit -m "Implement authentication"
 singularity reflection consolidate
 ```
+
+Commit captures tracked edits and deletions plus non-ignored new files from
+the visible workspace into the active reflection's Git history. It uses your
+Git author configuration. Checkout snapshots remain separate Git tree refs
+for recovering uncommitted work.
 
 Consolidation applies committed work to the active reflection's recorded
 parent. It checks that the history can fast-forward and that each changed
@@ -52,7 +60,9 @@ advance, including when the same range also contains in-domain work. Retrying
 the same commit range reuses the existing handoffs. Use `show --handoffs` to
 inspect them. A pending handoff records the source commits and affected paths
 for review. See the [handoff command guide](handoff-commands.md) for review
-commands. Applying approved work is planned.
+commands. After every handoff for the exact commit range is approved, rerun
+consolidation to apply the whole range in one update. Rejection keeps the
+entire range out of the parent, including in-domain work.
 
 The **Reject Merge** strategy rejects cross-domain changes without creating
 handoffs. A path with no owner or multiple owners blocks consolidation.

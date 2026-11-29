@@ -113,7 +113,8 @@ func (r *Reflections) Consolidate(mode HandoffMode) (ConsolidationResult, error)
 			}
 			for _, handoff := range result.Handoffs {
 				result.Blocked = result.Blocked || handoff.Status != "Approved" ||
-					handoff.Decision == nil || handoff.Decision.Outcome != "approved" || strings.TrimSpace(handoff.Decision.Reason) == ""
+					handoff.Decision == nil || handoff.Decision.Outcome != "approved" || strings.TrimSpace(handoff.Decision.Reason) == "" ||
+					handoff.Decision.ResolutionContext != handoff.ResolutionContext || handoff.Decision.PolicyRevision == ""
 				result.Rejected = result.Rejected || (handoff.Decision != nil && handoff.Decision.Outcome == "rejected")
 			}
 		}

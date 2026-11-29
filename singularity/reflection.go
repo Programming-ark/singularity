@@ -36,9 +36,10 @@ const (
 )
 
 type Reflections struct {
-	policy RepositoryPolicy
-	repo   *gogit.Repository
-	path   string
+	policy         RepositoryPolicy
+	policyRevision string
+	repo           *gogit.Repository
+	path           string
 }
 
 func OpenReflections(configPath string) (*Reflections, error) {
@@ -55,7 +56,8 @@ func OpenReflections(configPath string) (*Reflections, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open managed Git repository: %w", err)
 	}
-	return &Reflections{policy: policy, repo: repo, path: filepath.Join(dir, "reflections.json")}, nil
+	return &Reflections{policy: policy, policyRevision: fmt.Sprintf("sha256:%x", sha256.Sum256(data)),
+		repo: repo, path: filepath.Join(dir, "reflections.json")}, nil
 }
 
 func (r *Reflections) List() ([]Reflection, error) {

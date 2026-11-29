@@ -191,9 +191,20 @@ A repository must define at least one domain.
 
 # Reflections
 
-Reflections represent work being performed within a domain.
+A **domain** defines who owns a set of repository paths. A **reflection** is a
+logical branch for a specific piece of work within that domain. Both can be
+selected with `singularity checkout`.
 
-A reflection is a governed logical branch.
+```text
+users          domain that owns users/**
+└── sign-in    reflection for implementing sign-in
+    └── jwt    child reflection for token handling
+```
+
+Work in `jwt` consolidates into `sign-in`, and work in `sign-in` consolidates into
+`users`. If a change touches paths owned by `finance`, the **Handoff** policy
+routes it to that domain. By default, approval or rejection happens in the
+`finance` domain context. Its child reflections have separate contexts.
 
 Example:
 
@@ -417,8 +428,10 @@ Cancelled
 Archived
 ```
 
-Optional reviews record analysis without changing status. Approval and
-rejection require a reason and record the outcome in the handoff history. See the
+Handoffs are visible from any logical context. Approval and rejection require
+a reason and must be recorded from the handoff's **resolution context**, which
+defaults to the destination domain branch. Optional reviews can be added from
+any context. See the
 [handoff command guide](docs/handoff-commands.md) for examples and lifecycle rules.
 
 ---

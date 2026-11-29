@@ -27,8 +27,8 @@ func show(args []string, out io.Writer) error {
 
 func document(out io.Writer, record singularity.Handoff) error {
 	sections := []terminal.Section{
-		{Body: fmt.Sprintf("ID             %s\nSource         %s (%s)\nTarget domain  %s\nCreated        %s",
-			record.ID, record.Source, record.SourceDomain, record.TargetDomain, record.CreatedAt.Format(time.RFC3339))},
+		{Body: fmt.Sprintf("ID                  %s\nSource              %s (%s)\nTarget domain       %s\nResolution context  %s\nCreated             %s",
+			record.ID, record.Source, record.SourceDomain, record.TargetDomain, record.ResolutionContext, record.CreatedAt.Format(time.RFC3339))},
 		{Title: "status", Body: record.Status, Tone: terminal.StatusTone(record.Status)},
 		{Title: "changed paths", Body: strings.Join(record.Paths, "\n")},
 	}
@@ -43,8 +43,13 @@ func document(out io.Writer, record singularity.Handoff) error {
 		sections = append(sections, terminal.Section{Title: "reviews", Body: strings.Join(reviews, "\n\n")})
 	}
 	if record.Decision != nil {
+		body := fmt.Sprintf("%s  %s\n%s", record.Decision.Outcome, record.Decision.At.Format(time.RFC3339), record.Decision.Reason)
+		if record.Decision.Reviewer != "" {
+			body += fmt.Sprintf("\nReviewer  %s\nContext   %s (%s)\nPolicy    %s",
+				record.Decision.Reviewer, record.Decision.ResolutionContext, record.Decision.ContextCommit, record.Decision.PolicyRevision)
+		}
 		sections = append(sections, terminal.Section{Title: "decision",
-			Body: fmt.Sprintf("%s  %s\n%s", record.Decision.Outcome, record.Decision.At.Format(time.RFC3339), record.Decision.Reason),
+			Body: body,
 			Tone: terminal.StatusTone(record.Decision.Outcome)})
 	}
 	if len(record.History) > 0 {

@@ -2,6 +2,16 @@
 
 Run these commands from the workspace root after `singularity init`.
 
+A **domain** owns repository paths, such as `users/**`. A **reflection** tracks
+a specific piece of work within that domain. For example, a `jwt` reflection
+can be a child of `sign-in`, which is itself a child of `users`. Consolidation
+follows the immediate parent at each step. You can check out either a domain
+branch or a reflection.
+
+For a handoff sent to `finance`, the default decision context is the
+`finance` domain branch. Use `singularity handoff show <id>` to check the
+recorded context if policy delegates the decision elsewhere.
+
 ## Create and select a reflection
 
 ```bash

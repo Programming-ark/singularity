@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,20 +17,21 @@ import (
 )
 
 type Handoff struct {
-	ID           string              `json:"id" yaml:"id"`
-	SourceID     string              `json:"source_id" yaml:"source_id"`
-	Source       string              `json:"source" yaml:"source"`
-	SourceDomain string              `json:"source_domain" yaml:"source_domain"`
-	TargetDomain string              `json:"target_domain" yaml:"target_domain"`
-	BaseCommit   string              `json:"base_commit" yaml:"base_commit"`
-	SourceCommit string              `json:"source_commit" yaml:"source_commit"`
-	Paths        []string            `json:"paths" yaml:"paths"`
-	Status       string              `json:"status" yaml:"status"`
-	CreatedAt    time.Time           `json:"created_at" yaml:"created_at"`
-	Reason       string              `json:"reason,omitempty" yaml:"reason,omitempty"`
-	Reviews      []HandoffReview     `json:"reviews,omitempty" yaml:"reviews,omitempty"`
-	Decision     *HandoffDecision    `json:"decision,omitempty" yaml:"decision,omitempty"`
-	History      []HandoffTransition `json:"history,omitempty" yaml:"history,omitempty"`
+	ID                string              `json:"id" yaml:"id"`
+	SourceID          string              `json:"source_id" yaml:"source_id"`
+	Source            string              `json:"source" yaml:"source"`
+	SourceDomain      string              `json:"source_domain" yaml:"source_domain"`
+	TargetDomain      string              `json:"target_domain" yaml:"target_domain"`
+	ResolutionContext string              `json:"resolution_context" yaml:"resolution_context"`
+	BaseCommit        string              `json:"base_commit" yaml:"base_commit"`
+	SourceCommit      string              `json:"source_commit" yaml:"source_commit"`
+	Paths             []string            `json:"paths" yaml:"paths"`
+	Status            string              `json:"status" yaml:"status"`
+	CreatedAt         time.Time           `json:"created_at" yaml:"created_at"`
+	Reason            string              `json:"reason,omitempty" yaml:"reason,omitempty"`
+	Reviews           []HandoffReview     `json:"reviews,omitempty" yaml:"reviews,omitempty"`
+	Decision          *HandoffDecision    `json:"decision,omitempty" yaml:"decision,omitempty"`
+	History           []HandoffTransition `json:"history,omitempty" yaml:"history,omitempty"`
 }
 
 type HandoffReview struct {
@@ -39,9 +41,13 @@ type HandoffReview struct {
 }
 
 type HandoffDecision struct {
-	Outcome string    `json:"outcome" yaml:"outcome"`
-	Reason  string    `json:"reason" yaml:"reason"`
-	At      time.Time `json:"at" yaml:"at"`
+	Outcome           string    `json:"outcome" yaml:"outcome"`
+	Reason            string    `json:"reason" yaml:"reason"`
+	At                time.Time `json:"at" yaml:"at"`
+	Reviewer          string    `json:"reviewer,omitempty" yaml:"reviewer,omitempty"`
+	ResolutionContext string    `json:"resolution_context,omitempty" yaml:"resolution_context,omitempty"`
+	ContextCommit     string    `json:"context_commit,omitempty" yaml:"context_commit,omitempty"`
+	PolicyRevision    string    `json:"policy_revision,omitempty" yaml:"policy_revision,omitempty"`
 }
 
 type HandoffTransition struct {
@@ -127,25 +133,55 @@ func (r *Reflections) ChangeHandoffStatus(id, status, reason string) (Handoff, e
 		default:
 			return fmt.Errorf("unsupported handoff status %q", status)
 		}
+		if record.Status != status && !allowed {
+			return fmt.Errorf("cannot mark handoff %s as %s from %s", id, status, record.Status)
+		}
+		event := HandoffTransition{Status: status, Reason: reason, At: time.Now().UTC()}
+		if decision {
+			resolution, err := r.handoffDecision(*record, event)
+			if err != nil {
+				return err
+			}
+			if record.Status == status && record.Decision != nil && record.Decision.PolicyRevision != "" {
+				return nil
+			}
+			record.Decision = resolution
+		}
 		if record.Status == status {
-			if decision && (record.Decision == nil || record.Decision.Reason == "") {
-				event := HandoffTransition{Status: status, Reason: reason, At: time.Now().UTC()}
-				record.Decision = event.decision()
+			if decision {
 				record.History = append(record.History, event)
 			}
 			return nil
 		}
-		if !allowed {
-			return fmt.Errorf("cannot mark handoff %s as %s from %s", id, status, record.Status)
-		}
 		record.Status = status
-		event := HandoffTransition{Status: status, Reason: reason, At: time.Now().UTC()}
 		record.History = append(record.History, event)
-		if decision {
-			record.Decision = event.decision()
-		}
 		return nil
 	})
+}
+
+func (r *Reflections) handoffDecision(record Handoff, event HandoffTransition) (*HandoffDecision, error) {
+	contextTip, err := r.branchTip(record.ResolutionContext)
+	if err != nil {
+		return nil, fmt.Errorf("resolve handoff decision context: %w", err)
+	}
+	head, err := r.repo.Reference(plumbing.HEAD, false)
+	if err != nil {
+		return nil, err
+	}
+	if head.Type() != plumbing.SymbolicReference || head.Target() != contextTip.Name() {
+		return nil, fmt.Errorf("handoff %s must be decided in context %q; run singularity checkout %s",
+			record.ID, record.ResolutionContext, record.ResolutionContext)
+	}
+	account, err := user.Current()
+	if err != nil {
+		return nil, fmt.Errorf("identify local reviewer: %w", err)
+	}
+	decision := event.decision()
+	decision.Reviewer = account.Username
+	decision.ResolutionContext = record.ResolutionContext
+	decision.ContextCommit = contextTip.Hash().String()
+	decision.PolicyRevision = r.policyRevision
+	return decision, nil
 }
 
 func (event HandoffTransition) decision() *HandoffDecision {
@@ -203,6 +239,10 @@ func (r *Reflections) readHandoffs() (map[string]Handoff, error) {
 		return nil, fmt.Errorf("invalid handoff registry: expected an object")
 	}
 	for id, record := range records {
+		if record.ResolutionContext == "" {
+			record.ResolutionContext = record.TargetDomain
+			records[id] = record
+		}
 		if record.Decision != nil {
 			continue
 		}
@@ -260,9 +300,16 @@ func (r *Reflections) registerHandoffs(source Reflection, base, tip plumbing.Has
 		id := fmt.Sprintf("handoff-%x", digest[:12])
 		record, exists := records[id]
 		if !exists {
+			resolution := strings.TrimSpace(r.policy.Domains[domain].HandoffResolutionContext)
+			if resolution == "" {
+				resolution = domain
+			}
+			if _, err := r.branchTip(resolution); err != nil {
+				return nil, fmt.Errorf("invalid handoff resolution context for domain %q: %w", domain, err)
+			}
 			record = Handoff{
 				ID: id, SourceID: source.ID, Source: source.Name, SourceDomain: source.Domain,
-				TargetDomain: domain, BaseCommit: base.String(), SourceCommit: tip.String(),
+				TargetDomain: domain, ResolutionContext: resolution, BaseCommit: base.String(), SourceCommit: tip.String(),
 				Paths: slices.Sorted(maps.Keys(destinations[domain])), Status: "Pending", CreatedAt: time.Now().UTC(),
 			}
 			records[id] = record

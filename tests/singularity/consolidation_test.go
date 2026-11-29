@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Programming-ark/singularity/command"
 	"github.com/Programming-ark/singularity/command/handoff"
 	"github.com/Programming-ark/singularity/command/reflection"
 	virtualgit "github.com/Programming-ark/singularity/git"
@@ -155,6 +156,21 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	if reviewed.Status != "Pending" || reviewed.Decision != nil || len(reviewed.Reviews) != 1 || reviewed.Reviews[0].Reviewer != "alice" {
 		t.Fatalf("review should preserve pending status: %+v", reviewed)
 	}
+	if err := command.Checkout([]string{"finance"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := reflection.Run([]string{"create", "--name", "finance-check", "--description", "Review finance paths"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Checkout([]string{"finance-check"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := handoff.Run([]string{"approve", id, "--reason", "Wrong context"}, io.Discard); err == nil || !strings.Contains(err.Error(), "must be decided in context") {
+		t.Fatalf("child context must not inherit decision authority: %v", err)
+	}
+	if err := command.Checkout([]string{"finance"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
 	runHandoff("approve", id, "--reason", "Reviewed")
 	assertTarget(allowed)
 	if err := handoff.Run([]string{"reject", id, "--reason", "Conflicting decision"}, io.Discard); err == nil {
@@ -171,5 +187,9 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	}
 	if archived.Decision == nil || archived.Decision.Outcome != "approved" || archived.Decision.Reason != "Reviewed" || len(archived.Reviews) != 1 {
 		t.Fatalf("review and decision should survive archiving: %+v", archived)
+	}
+	if archived.Decision.ResolutionContext != "finance" || archived.Decision.ContextCommit != financeTip ||
+		archived.Decision.Reviewer == "" || !strings.HasPrefix(archived.Decision.PolicyRevision, "sha256:") {
+		t.Fatalf("missing decision provenance: %+v", archived.Decision)
 	}
 }

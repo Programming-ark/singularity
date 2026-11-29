@@ -223,7 +223,7 @@ singularity consolidate history
 ```bash
 singularity handoff
 
-singularity handoff create
+singularity handoff reason <id> <reason>
 
 singularity handoff show
 

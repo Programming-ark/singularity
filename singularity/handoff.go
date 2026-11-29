@@ -36,16 +36,32 @@ type HandoffTransition struct {
 	At     time.Time `json:"at" yaml:"at"`
 }
 
-func (r *Reflections) CreateHandoff(target, reason string) (Handoff, error) {
-	target = strings.TrimSpace(target)
-	if _, ok := r.policy.Domains[target]; target == "" || !ok {
-		return Handoff{}, fmt.Errorf("unknown target domain %q", target)
+func (r *Reflections) SetHandoffReason(id, reason string) (Handoff, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return Handoff{}, fmt.Errorf("handoff reason is required")
 	}
-	result, err := r.reviewReflection(target, strings.TrimSpace(reason))
-	if err != nil {
-		return Handoff{}, err
-	}
-	return result.Handoffs[0], nil
+	var result Handoff
+	err := r.update(func(_ map[string]Reflection) error {
+		records, err := r.readHandoffs()
+		if err != nil {
+			return err
+		}
+		record, err := findHandoff(records, id)
+		if err != nil {
+			return err
+		}
+		if record.Reason != reason {
+			record.Reason = reason
+			records[id] = record
+			if err := writeRegistry(r.handoffPath(), records); err != nil {
+				return err
+			}
+		}
+		result = record
+		return nil
+	})
+	return result, err
 }
 
 func (r *Reflections) ListHandoffs() ([]Handoff, error) {
@@ -169,7 +185,7 @@ func (r *Reflections) checkPendingHandoffs(reflection Reflection) error {
 }
 
 // registerHandoffs runs under the reflection registry lock.
-func (r *Reflections) registerHandoffs(source Reflection, base, tip plumbing.Hash, destinations map[string]map[string]struct{}, reason string) ([]Handoff, error) {
+func (r *Reflections) registerHandoffs(source Reflection, base, tip plumbing.Hash, destinations map[string]map[string]struct{}) ([]Handoff, error) {
 	records, err := r.readHandoffs()
 	if err != nil {
 		return nil, err
@@ -185,7 +201,7 @@ func (r *Reflections) registerHandoffs(source Reflection, base, tip plumbing.Has
 			record = Handoff{
 				ID: id, SourceID: source.ID, Source: source.Name, SourceDomain: source.Domain,
 				TargetDomain: domain, BaseCommit: base.String(), SourceCommit: tip.String(),
-				Paths: slices.Sorted(maps.Keys(destinations[domain])), Status: "Pending", CreatedAt: time.Now().UTC(), Reason: reason,
+				Paths: slices.Sorted(maps.Keys(destinations[domain])), Status: "Pending", CreatedAt: time.Now().UTC(),
 			}
 			records[id] = record
 			changed = true

@@ -455,7 +455,8 @@ Example:
 singularity checkout users
 ```
 
-The users context becomes active.
+The `users` context becomes active. Checkout accepts a root or protected branch,
+a domain, or a reflection name or ID. It requires Git on your `PATH`.
 
 When switching contexts:
 
@@ -513,6 +514,13 @@ Finance Workspace Loaded
 Returning later allows the workspace state to be restored.
 
 Saving a new snapshot replaces the previous snapshot for that logical branch.
+
+Checkout automatically restores the destination's latest snapshot when its
+base tree still matches the destination branch. If the branch has changed
+since the snapshot was saved, checkout stops and preserves the snapshot and
+current context. Snapshots use private refs in the managed Git repository.
+Tracked edits and deletions and non-ignored new files are captured. Ignored
+untracked files and repository internals stay outside the snapshot.
 
 ---
 

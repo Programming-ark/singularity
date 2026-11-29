@@ -80,16 +80,11 @@ func (r *Reflections) Checkout(identifier string) (CheckoutResult, error) {
 }
 
 func (r *Reflections) switchWorkspace(from, to *plumbing.Reference, fromID, toID string, result *CheckoutResult) error {
-	stateDir, err := filepath.Abs(filepath.Dir(r.path))
+	w, err := r.workspaceIndex()
 	if err != nil {
 		return err
 	}
-	staging, err := os.MkdirTemp(stateDir, "checkout-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(staging)
-	w := workspaceGit{root: filepath.Dir(stateDir), gitDir: filepath.Join(stateDir, "repo", ".git"), index: filepath.Join(staging, "index")}
+	defer w.cleanup()
 	base, err := w.run("", "rev-parse", from.Hash().String()+"^{tree}")
 	if err != nil {
 		return err
@@ -102,7 +97,7 @@ func (r *Reflections) switchWorkspace(from, to *plumbing.Reference, fromID, toID
 	if err != nil {
 		return err
 	}
-	for _, tree := range []string{base, destination} {
+	for _, tree := range []string{base, target, destination} {
 		if err := w.validateTree(tree); err != nil {
 			return err
 		}
@@ -112,6 +107,10 @@ func (r *Reflections) switchWorkspace(from, to *plumbing.Reference, fromID, toID
 		return err
 	}
 	if err := w.validateTree(captured); err != nil {
+		return err
+	}
+	destination, err = w.carryWorkspace(captured, target, destination)
+	if err != nil {
 		return err
 	}
 	if err := w.protectIgnoredFiles(destination); err != nil {
@@ -133,6 +132,22 @@ func (r *Reflections) switchWorkspace(from, to *plumbing.Reference, fromID, toID
 
 type workspaceGit struct {
 	root, gitDir, index string
+}
+
+func (r *Reflections) workspaceIndex() (workspaceGit, error) {
+	stateDir, err := filepath.Abs(filepath.Dir(r.path))
+	if err != nil {
+		return workspaceGit{}, err
+	}
+	staging, err := os.MkdirTemp(stateDir, "workspace-index-")
+	if err != nil {
+		return workspaceGit{}, err
+	}
+	return workspaceGit{root: filepath.Dir(stateDir), gitDir: filepath.Join(stateDir, "repo", ".git"), index: filepath.Join(staging, "index")}, nil
+}
+
+func (w workspaceGit) cleanup() {
+	_ = os.RemoveAll(filepath.Dir(w.index))
 }
 
 func (w workspaceGit) run(input string, args ...string) (string, error) {
@@ -184,42 +199,105 @@ func (w workspaceGit) validateTree(tree string) error {
 	return nil
 }
 
+// carryWorkspace adds files that do not collide with the destination commit
+// or saved workspace. Paths deleted in the saved workspace stay protected by
+// the destination commit, so another context cannot resurrect them.
+func (w workspaceGit) carryWorkspace(captured, target, destination string) (string, error) {
+	protected, err := w.treePaths(target, destination)
+	if err != nil {
+		return "", err
+	}
+	entries, err := w.run("", "ls-tree", "-rz", captured)
+	if err != nil {
+		return "", err
+	}
+	var additions strings.Builder
+	for entry := range strings.SplitSeq(entries, "\x00") {
+		if entry == "" {
+			continue
+		}
+		metadata, name, found := strings.Cut(entry, "\t")
+		fields := strings.Fields(metadata)
+		if !found || len(fields) != 3 {
+			return "", fmt.Errorf("invalid Git tree entry %q", entry)
+		}
+		if !protected.collides(name) {
+			fmt.Fprintf(&additions, "%s %s\t%s\x00", fields[0], fields[2], name)
+		}
+	}
+	if additions.Len() == 0 {
+		return destination, nil
+	}
+	w.index += "-destination"
+	if _, err := w.run("", "read-tree", destination); err != nil {
+		return "", err
+	}
+	if _, err := w.run(additions.String(), "update-index", "-z", "--index-info"); err != nil {
+		return "", err
+	}
+	return w.run("", "write-tree")
+}
+
 func (w workspaceGit) protectIgnoredFiles(destination string) error {
 	ignored, err := w.run("", "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
 	if err != nil || ignored == "" {
 		return err
 	}
-	target, err := w.run("", "ls-tree", "-rz", "--name-only", destination)
+	target, err := w.treePaths(destination)
 	if err != nil {
 		return err
 	}
-	key := func(name string) string {
-		if runtime.GOOS == "windows" {
-			return strings.ToLower(name)
-		}
-		return name
-	}
-	files, dirs := make(map[string]bool), make(map[string]bool)
-	for name := range strings.SplitSeq(target, "\x00") {
-		files[key(name)] = true
-		for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
-			dirs[key(dir)] = true
-		}
-	}
 	for name := range strings.SplitSeq(ignored, "\x00") {
-		if name == "" {
-			continue
-		}
-		entry := key(strings.TrimSuffix(name, "/"))
-		collision := files[entry] || dirs[entry]
-		for dir := path.Dir(entry); !collision && dir != "."; dir = path.Dir(dir) {
-			collision = files[dir]
-		}
-		if collision {
+		if name != "" && target.collides(strings.TrimSuffix(name, "/")) {
 			return fmt.Errorf("checkout would overwrite ignored workspace path %q", name)
 		}
 	}
 	return nil
+}
+
+type workspacePaths struct {
+	files, dirs map[string]bool
+}
+
+func workspacePathKey(name string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(name)
+	}
+	return name
+}
+
+func (w workspaceGit) treePaths(trees ...string) (workspacePaths, error) {
+	paths := workspacePaths{files: make(map[string]bool), dirs: make(map[string]bool)}
+	for _, tree := range trees {
+		names, err := w.run("", "ls-tree", "-rz", "--name-only", tree)
+		if err != nil {
+			return workspacePaths{}, err
+		}
+		for name := range strings.SplitSeq(names, "\x00") {
+			if name == "" {
+				continue
+			}
+			name = workspacePathKey(name)
+			paths.files[name] = true
+			for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+				paths.dirs[dir] = true
+			}
+		}
+	}
+	return paths, nil
+}
+
+func (p workspacePaths) collides(name string) bool {
+	name = workspacePathKey(name)
+	if p.files[name] || p.dirs[name] {
+		return true
+	}
+	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+		if p.files[dir] {
+			return true
+		}
+	}
+	return false
 }
 
 func snapshotRef(branch plumbing.ReferenceName, id string) plumbing.ReferenceName {

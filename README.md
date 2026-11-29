@@ -1,8 +1,8 @@
 # Singularity
 
-**Governance-first source control built on top of Git.**
+**Ownership-aware governance built on top of Git.**
 
-Singularity introduces a virtual repository layer that sits between developers and Git, enabling organizations to enforce repository governance, domain ownership, branch policies, and cross-team workflows without depending on discipline, conventions, or manual review.
+Singularity models who owns each part of a repository, where work belongs, and how changes move between domains. Git stores history. Singularity uses ownership, scope, and lineage to govern changes in a projected workspace.
 
 Instead of allowing contributors to interact directly with Git branches, Singularity manages repository state through logical branches, governance policies, and a hidden Git context. Developers work within a projected workspace while Singularity orchestrates the underlying Git operations.
 
@@ -13,7 +13,7 @@ Instead of allowing contributors to interact directly with Git branches, Singula
 Modern repositories often suffer from common governance problems:
 
 - Teams accidentally modify areas outside their ownership.
-- Feature branches contain unrelated changes.
+- Work in one reflection can drift beyond its declared scope.
 - Architectural boundaries become blurred over time.
 - Domain experts become bottlenecks for reviewing unrelated work.
 - Repository rules rely on conventions rather than enforcement.
@@ -32,28 +32,23 @@ But Git cannot naturally enforce policies such as:
 
 > User-service contributors may not modify billing-service code without an approved handoff.
 
-> A feature branch may only contain changes related to a single repository domain.
+> A reflection may only contain changes within its domain and declared scopes.
 
 Singularity solves this by introducing a governance layer above Git.
 
 ---
 
-## Core Philosophy
+## Core Concepts
 
-Developers interact with Singularity:
-
-```bash
-singularity checkout finance
-singularity commit
-singularity handoff users
-singularity merge
-```
-
-Developers do **not** interact with the underlying Git repository.
-
-Git becomes an implementation detail.
-
-Governance becomes the primary interface.
+| Concept | Role |
+| --- | --- |
+| Domain | Owns a set of repository paths and defines a governance boundary. |
+| Reflection | A logical branch for a specific body of work, linked to its parent context and domain. |
+| Scope | Describes an area of work within a domain, such as sign-in or token handling. |
+| Workspace context | Identifies the active logical branch and governs the files projected into the workspace. |
+| Workspace snapshot | Holds one recoverable state per logical branch for uncommitted work. |
+| Handoff | Routes work to the domain that owns it and tracks the request through review. |
+| Lineage | Records parent relationships between logical branches and reflections. |
 
 ---
 
@@ -61,7 +56,7 @@ Governance becomes the primary interface.
 
 Unlike traditional repositories, Singularity separates the developer workspace from the physical Git repository.
 
-Example:
+Planned workspace layout:
 
 ```text
 project/
@@ -73,8 +68,7 @@ project/
     │   └── .git/
     ├── policy.yaml
     ├── domains.json
-    ├── branch.db
-    └── snapshot.db
+    └── branch.db
 ```
 
 The workspace contains the files developers edit.
@@ -105,18 +99,9 @@ users
 billing
 ```
 
-Internally, Singularity manages **physical branches**:
-
-```text
-sg-main-d3f2c
-sg-finance-a82f4c
-sg-users-c91ab1
-sg-billing-f72a9d
-```
-
-Logical branches are the stable identifiers visible to developers and governance policies.
-
-Physical branches are implementation details managed exclusively by Singularity.
+Each logical branch maps to a physical branch in the hidden Git repository.
+Developers and governance policies refer to the logical branch. Singularity
+manages the underlying Git ref.
 
 This separation allows Singularity to:
 
@@ -218,15 +203,14 @@ Example:
 singularity handoff users
 ```
 
-This creates a governance event indicating that work must continue in another domain.
-
-Example topology:
+In the planned workflow, this sends a handoff request to the `users` domain and
+records a governance event.
 
 ```text
 finance
     │
     ▼
-handoff-users
+Handoff request
     │
     ▼
 users
@@ -248,25 +232,14 @@ Every handoff becomes a traceable governance event.
 
 Singularity intentionally avoids permanent background daemons.
 
-Repository synchronization occurs on demand. The active managed Git commit is
-the baseline for comparing the visible workspace with the managed repository.
+The active workspace context determines which logical branch is projected into
+the visible workspace and which governance policies apply to changes there.
+Synchronization occurs on demand. The active managed Git commit is the
+baseline for comparing the visible files with the managed repository.
 
-When commands such as:
-
-```bash
-singularity status
-singularity commit
-```
-
-are executed, Singularity:
-
-1. Scans the workspace.
-2. Detects modified files.
-3. Validates governance policies.
-4. Synchronizes approved changes into the hidden Git repository.
-5. Executes the required Git operations.
-
-This approach minimizes overhead while maintaining strict governance.
+In the planned workflow, `singularity status` reports changes in the current
+context. `singularity commit` validates the changes against governance policy,
+synchronizes approved changes into the managed repository, and records them in Git.
 
 ### Workspace Recovery
 
@@ -283,9 +256,8 @@ against the current branch state. If the branch has advanced and conflicts
 arise, Singularity keeps the snapshot and asks you to resolve them in the
 workspace. Restoring leaves the Git branch and its lineage intact.
 
-The planned commands are `singularity snapshot save`,
-`singularity snapshot restore`, and `singularity snapshot clear`. Each acts on
-the active logical branch's single recovery state.
+The command interface for manually saving, restoring, or clearing snapshots is
+still being designed.
 
 ---
 
@@ -321,7 +293,8 @@ Use `singularity init --advanced` to configure additional protected branches,
 domain merge rules, and handoff settings. See the
 [initialization guide](docs/initialise%20a%20signularity%20projecet.md) for both setup flows.
 
-Create or switch to a logical branch:
+The rest of this example shows the planned workflow. Switch to the `finance`
+workspace context:
 
 ```bash
 singularity checkout finance
@@ -366,12 +339,6 @@ singularity audit
 
 ## Vision
 
-Singularity is not a replacement for Git.
-
-Git remains the storage engine.
-
-Singularity becomes the governance engine.
-
-Just as Kubernetes abstracts infrastructure into declarative resources and policies, Singularity abstracts repository governance into domains, logical branches, policies, handoffs, and managed workflows.
-
-The long-term goal is to make repository governance explicit, enforceable, auditable, and scalable while preserving the flexibility developers expect from distributed version control systems.
+Git provides repository history. Singularity aims to make ownership explicit
+across domains, preserve the lineage of scoped work, and make cross-domain
+changes traceable through handoffs and governance events.

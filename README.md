@@ -199,8 +199,9 @@ A reflection is a governed logical branch.
 Example:
 
 ```bash
-singularity reflect \
+singularity reflection create \
     --name user-signin \
+    --domain users \
     --scope signin \
     --scope jwt
 ```
@@ -213,9 +214,26 @@ main
       └── user-signin
 ```
 
-The reflection inherits ownership from its parent context.
+The reflection inherits ownership from its parent context. In this example,
+`--domain users` selects the `users` domain branch as the parent.
 
 Scopes describe the purpose of the work.
+
+Creation infers lineage from the active context. Use `--domain` to select the
+owning domain when starting from the repository root. Repeat `--scope` to
+describe distinct areas of work. You can also set `--description` and
+`--priority`.
+
+Use `singularity reflection list` to see names, domains, statuses, and parents.
+It supports filters for domain, scope, status, and text search. Use
+`singularity reflection show --lineage <name-or-id>` for the full record and
+its lineage. Both commands support table, JSON, and YAML output.
+
+`singularity reflection archive --reason "Consolidated" <name-or-id>` marks
+the reflection **Archived** and preserves its lineage. Permanent removal
+requires `singularity reflection delete --force --reason "<reason>" <name-or-id>`.
+The active reflection and parents of existing reflections are protected from
+deletion. Reflection metadata is stored in `.singularity/reflections.json`.
 
 ---
 

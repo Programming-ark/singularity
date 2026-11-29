@@ -12,8 +12,6 @@ jobs:
   playground:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      PLAYGROUND_DIR: ${{ runner.temp }}/singularity-playground
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,6 +22,8 @@ jobs:
       - name: Build Singularity
         shell: bash
         run: |
+          PLAYGROUND_DIR="$RUNNER_TEMP/singularity-playground"
+          printf 'PLAYGROUND_DIR=%s\n' "$PLAYGROUND_DIR" >> "$GITHUB_ENV"
           mkdir -p "$PLAYGROUND_DIR/logs"
           {
             go version

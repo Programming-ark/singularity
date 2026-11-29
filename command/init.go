@@ -10,9 +10,7 @@ import (
 	"strings"
 
 	"github.com/Programming-ark/singularity/singularity"
-	"github.com/Programming-ark/singularity/terminal"
 	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
 )
 
 func Initialize(flags []string, out io.Writer) error {
@@ -52,17 +50,15 @@ func Initialize(flags []string, out io.Writer) error {
 		return err
 	}
 
-	settings := terminal.Section{Title: "governance settings", Body: strings.TrimSpace(wizard.history.answersBefore(nil))}
+	fmt.Fprint(out, wizard.history.answersBefore(nil))
 	if !proceed {
-		return terminal.Document(out, "initialization cancelled", settings)
+		return nil
 	}
 	if err := singularity.InitializeRepository(singularity.PolicyPath, wizard.policy); err != nil {
 		return err
 	}
-	return terminal.Document(out, "repository initialized",
-		terminal.Section{Body: fmt.Sprintf("Policy      %s\nRepository  .singularity/repo/.git", singularity.PolicyPath)},
-		settings,
-	)
+	fmt.Fprintf(out, "Created %s and initialized the managed Git repository\n", singularity.PolicyPath)
+	return nil
 }
 
 type initWizard struct {
@@ -245,14 +241,7 @@ func (w *initWizard) run(prompts ...answeredPrompt) error {
 		groups = append(groups, huh.NewGroup(prompt.field))
 	}
 	w.history = append(w.history, prompts...)
-	theme := huh.ThemeCharm()
-	accent := lipgloss.AdaptiveColor{Light: "#92400e", Dark: string(terminal.Accent)}
-	theme.Focused.Title = theme.Focused.Title.Foreground(accent)
-	theme.Focused.SelectSelector = theme.Focused.SelectSelector.Foreground(accent)
-	theme.Focused.MultiSelectSelector = theme.Focused.MultiSelectSelector.Foreground(accent)
-	theme.Focused.SelectedPrefix = theme.Focused.SelectedPrefix.Foreground(accent)
-	theme.Focused.FocusedButton = theme.Focused.FocusedButton.Foreground(lipgloss.Color("#171717")).Background(terminal.Accent)
-	return huh.NewForm(groups...).WithLayout(w.history).WithOutput(w.out).WithTheme(theme).Run()
+	return huh.NewForm(groups...).WithLayout(w.history).WithOutput(w.out).Run()
 }
 
 func requiredInput(title string, value *string) answeredPrompt {

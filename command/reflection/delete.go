@@ -1,10 +1,10 @@
 package reflection
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/Programming-ark/singularity/singularity"
-	"github.com/Programming-ark/singularity/terminal"
 )
 
 func deleteReflection(args []string, out io.Writer) error {
@@ -15,6 +15,7 @@ func deleteReflection(args []string, out io.Writer) error {
 		if err := repo.Delete(options.Arg(0), *reason, *force); err != nil {
 			return err
 		}
-		return terminal.Document(out, "reflection deleted", terminal.Section{Body: "Reflection  " + options.Arg(0)})
+		_, err := fmt.Fprintf(out, "Deleted reflection %s\n", options.Arg(0))
+		return err
 	})
 }

@@ -1,7 +1,6 @@
 package reflection
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"slices"
@@ -9,7 +8,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/Programming-ark/singularity/singularity"
-	"github.com/Programming-ark/singularity/terminal"
 )
 
 type summary struct {
@@ -51,14 +49,12 @@ func list(args []string, out io.Writer) error {
 		if *format != "table" {
 			return writeOutput(out, *format, result)
 		}
-		var rows bytes.Buffer
-		table := tabwriter.NewWriter(&rows, 0, 0, 4, ' ', 0)
+		table := tabwriter.NewWriter(out, 0, 0, 4, ' ', 0)
 		fmt.Fprintln(table, "NAME\tDOMAIN\tSTATUS\tPARENT")
 		for _, record := range result {
 			fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", record.Name, record.Domain, record.Status, record.Parent)
 		}
-		table.Flush()
-		return terminal.Document(out, "reflections", terminal.Section{Body: strings.TrimSuffix(rows.String(), "\n")})
+		return table.Flush()
 	})
 }
 

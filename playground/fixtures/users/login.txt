@@ -1,0 +1,3 @@
+Sign-in specification
+Accept an account ID and display a generic message for invalid credentials.
+Record failed attempts against the test account only.

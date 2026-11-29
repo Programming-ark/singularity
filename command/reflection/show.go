@@ -1,12 +1,14 @@
 package reflection
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/Programming-ark/singularity/singularity"
+	"github.com/Programming-ark/singularity/terminal"
 )
 
 type lineage struct {
@@ -16,9 +18,9 @@ type lineage struct {
 
 type details struct {
 	singularity.Reflection `yaml:",inline"`
-	Lineage                *lineage `json:"lineage,omitempty" yaml:"lineage,omitempty"`
-	Snapshot               string   `json:"snapshot,omitempty" yaml:"snapshot,omitempty"`
-	Handoffs               string   `json:"handoffs,omitempty" yaml:"handoffs,omitempty"`
+	Lineage                *lineage               `json:"lineage,omitempty" yaml:"lineage,omitempty"`
+	Snapshot               string                 `json:"snapshot,omitempty" yaml:"snapshot,omitempty"`
+	Handoffs               *[]singularity.Handoff `json:"handoffs,omitempty" yaml:"handoffs,omitempty"`
 }
 
 func show(args []string, out io.Writer) error {
@@ -44,30 +46,66 @@ func show(args []string, out io.Writer) error {
 			result.Snapshot = "Unavailable"
 		}
 		if *handoffs {
-			result.Handoffs = "Unavailable"
+			records, err := repo.Handoffs(record.ID)
+			if err != nil {
+				return err
+			}
+			result.Handoffs = &records
 		}
 		if *format != "table" {
 			return writeOutput(out, *format, result)
 		}
-		table := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+		var metadata bytes.Buffer
+		table := tabwriter.NewWriter(&metadata, 0, 0, 2, ' ', 0)
 		for _, row := range [][2]string{
 			{"ID", record.ID}, {"Name", record.Name}, {"Domain", record.Domain}, {"Status", record.Status},
-			{"Parent", record.Parent}, {"Scopes", displayList(record.Scopes)}, {"Description", record.Description},
-			{"Priority", record.Priority}, {"Archive reason", record.ArchiveReason},
+			{"Parent context", record.Parent}, {"Priority", record.Priority}, {"Archive reason", record.ArchiveReason},
 		} {
-			fmt.Fprintf(table, "%s:\t%s\n", row[0], row[1])
+			if row[1] != "" {
+				fmt.Fprintf(table, "%s\t%s\n", row[0], row[1])
+			}
+		}
+		table.Flush()
+		description := record.Description
+		if description == "" {
+			description = "None recorded"
+		}
+		sections := []terminal.Section{
+			{Body: strings.TrimSuffix(metadata.String(), "\n")},
+			{Title: "description", Body: description},
+			{Title: "tags", Body: displayList(record.Scopes)},
 		}
 		if result.Lineage != nil {
-			fmt.Fprintf(table, "Children:\t%s\nAncestry:\t%s\n", displayList(result.Lineage.Children), displayList(result.Lineage.Ancestry))
+			sections = append(sections, terminal.Section{Title: "lineage", Body: lineageTree(record.Name, result.Lineage)})
 		}
 		if *snapshot {
-			fmt.Fprintf(table, "Snapshot:\t%s\n", result.Snapshot)
+			sections = append(sections, terminal.Section{Title: "snapshot", Body: result.Snapshot})
 		}
-		if *handoffs {
-			fmt.Fprintf(table, "Handoffs:\t%s\n", result.Handoffs)
+		if result.Handoffs != nil {
+			sections = append(sections, terminal.Section{Title: "handoffs", Body: handoffSummary(*result.Handoffs)})
 		}
-		return table.Flush()
+		return terminal.Document(out, "reflection", sections...)
 	})
+}
+
+func lineageTree(name string, lineage *lineage) string {
+	var lines []string
+	edge := ""
+	depth := 0
+	for i := len(lineage.Ancestry) - 1; i >= 0; i-- {
+		lines = append(lines, strings.Repeat(" ", max(0, depth-1)*4)+edge+lineage.Ancestry[i])
+		depth++
+		edge = "└── "
+	}
+	lines = append(lines, strings.Repeat(" ", max(0, depth-1)*4)+edge+name)
+	for i, child := range lineage.Children {
+		edge := "├── "
+		if i == len(lineage.Children)-1 {
+			edge = "└── "
+		}
+		lines = append(lines, strings.Repeat(" ", depth*4)+edge+child)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func displayList(values []string) string {

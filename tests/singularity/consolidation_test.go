@@ -1,0 +1,128 @@
+package singularity_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Programming-ark/singularity/command/reflection"
+	virtualgit "github.com/Programming-ark/singularity/git"
+	"github.com/Programming-ark/singularity/singularity"
+	gogit "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
+)
+
+func TestConsolidateCurrentReflection(t *testing.T) {
+	workdir := t.TempDir()
+	t.Chdir(workdir)
+	policy := singularity.RepositoryPolicy{
+		RootBranch: "main",
+		Domains: map[string]singularity.DomainPolicy{
+			"users":   {Paths: []string{"users/**"}},
+			"finance": {Paths: []string{"finance/**"}},
+		},
+	}
+	policy.CrossDomain.Strategy = "handoff"
+	if err := singularity.InitializeRepository(singularity.PolicyPath, policy); err != nil {
+		t.Fatal(err)
+	}
+	if err := reflection.Run([]string{"create", "--name", "auth", "--domain", "users", "--description", "Implement auth"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	repoPath := filepath.Join(workdir, ".singularity", "repo")
+	repo, err := gogit.PlainOpen(repoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := virtualgit.ManagedBranchRef("users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reflection.Run([]string{"consolidate"}, io.Discard); err == nil {
+		t.Fatal("expected root context to be rejected")
+	}
+	if err := reflection.Run([]string{"context", "auth"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var context bytes.Buffer
+	if err := reflection.Run([]string{"context"}, &context); err != nil || !strings.Contains(context.String(), "auth") {
+		t.Fatalf("unexpected active context: %v, %s", err, context.String())
+	}
+	tree, err := repo.Worktree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := func(name string) plumbing.Hash {
+		t.Helper()
+		file := filepath.Join(repoPath, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("work"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tree.Add(name); err != nil {
+			t.Fatal(err)
+		}
+		hash, err := tree.Commit(name, &gogit.CommitOptions{
+			Author: &object.Signature{Name: "Test", Email: "test@example.com"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	assertTarget := func(want plumbing.Hash) {
+		t.Helper()
+		ref, err := repo.Reference(target, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ref.Hash() != want {
+			t.Fatalf("target points to %s, want %s", ref.Hash(), want)
+		}
+	}
+	allowed := commit("users/auth/login.go")
+	var out bytes.Buffer
+	if err := reflection.Run([]string{"consolidate"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "ownership validated") || !strings.Contains(out.String(), "completed") {
+		t.Fatalf("unexpected consolidation output: %s", out.String())
+	}
+	assertTarget(allowed)
+	out.Reset()
+	if err := reflection.Run([]string{"consolidate"}, &out); err != nil || !strings.Contains(out.String(), "already up to date") {
+		t.Fatalf("unexpected repeat result: %v, %s", err, out.String())
+	}
+	crossDomainCommit := commit("finance/ledger.go")
+	for range 2 {
+		out.Reset()
+		if err := reflection.Run([]string{"consolidate"}, &out); err == nil || !strings.Contains(out.String(), "users → finance") {
+			t.Fatalf("expected consolidation to report a handoff, got %v, %s", err, out.String())
+		}
+	}
+	assertTarget(allowed)
+	out.Reset()
+	if err := reflection.Run([]string{"show", "--handoffs", "--output", "json", "auth"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	var details struct {
+		Handoffs []singularity.Handoff `json:"handoffs"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &details); err != nil {
+		t.Fatal(err)
+	}
+	if len(details.Handoffs) != 1 || details.Handoffs[0].SourceCommit != crossDomainCommit.String() ||
+		details.Handoffs[0].TargetDomain != "finance" || strings.Join(details.Handoffs[0].Paths, ",") != "finance/ledger.go" {
+		t.Fatalf("unexpected handoffs: %+v", details.Handoffs)
+	}
+	if err := reflection.Run([]string{"archive", "auth"}, io.Discard); err == nil || !strings.Contains(err.Error(), "pending handoff") {
+		t.Fatalf("expected pending handoff to prevent archive, got %v", err)
+	}
+}

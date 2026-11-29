@@ -27,7 +27,21 @@ type Handoff struct {
 	Status       string              `json:"status" yaml:"status"`
 	CreatedAt    time.Time           `json:"created_at" yaml:"created_at"`
 	Reason       string              `json:"reason,omitempty" yaml:"reason,omitempty"`
+	Reviews      []HandoffReview     `json:"reviews,omitempty" yaml:"reviews,omitempty"`
+	Decision     *HandoffDecision    `json:"decision,omitempty" yaml:"decision,omitempty"`
 	History      []HandoffTransition `json:"history,omitempty" yaml:"history,omitempty"`
+}
+
+type HandoffReview struct {
+	Reviewer string    `json:"reviewer" yaml:"reviewer"`
+	Notes    string    `json:"notes" yaml:"notes"`
+	At       time.Time `json:"at" yaml:"at"`
+}
+
+type HandoffDecision struct {
+	Outcome string    `json:"outcome" yaml:"outcome"`
+	Reason  string    `json:"reason" yaml:"reason"`
+	At      time.Time `json:"at" yaml:"at"`
 }
 
 type HandoffTransition struct {
@@ -84,17 +98,24 @@ func (r *Reflections) ShowHandoff(id string) (Handoff, error) {
 	return findHandoff(records, id)
 }
 
-func (r *Reflections) ReviewHandoff(id, status, reason string) (Handoff, error) {
-	var result Handoff
-	err := r.update(func(_ map[string]Reflection) error {
-		records, err := r.readHandoffs()
-		if err != nil {
-			return err
-		}
-		record, err := findHandoff(records, id)
-		if err != nil {
-			return err
-		}
+func (r *Reflections) AddHandoffReview(id, reviewer, notes string) (Handoff, error) {
+	reviewer, notes = strings.TrimSpace(reviewer), strings.TrimSpace(notes)
+	if reviewer == "" || notes == "" {
+		return Handoff{}, fmt.Errorf("reviewer and review notes are required")
+	}
+	return r.updateHandoff(id, func(record *Handoff) error {
+		record.Reviews = append(record.Reviews, HandoffReview{Reviewer: reviewer, Notes: notes, At: time.Now().UTC()})
+		return nil
+	})
+}
+
+func (r *Reflections) ChangeHandoffStatus(id, status, reason string) (Handoff, error) {
+	reason = strings.TrimSpace(reason)
+	decision := status == "Approved" || status == "Rejected"
+	if decision && reason == "" {
+		return Handoff{}, fmt.Errorf("%s requires a non-empty --reason", strings.ToLower(status))
+	}
+	return r.updateHandoff(id, func(record *Handoff) error {
 		allowed := false
 		switch status {
 		case "Approved", "Rejected":
@@ -107,16 +128,44 @@ func (r *Reflections) ReviewHandoff(id, status, reason string) (Handoff, error) 
 			return fmt.Errorf("unsupported handoff status %q", status)
 		}
 		if record.Status == status {
-			result = record
+			if decision && (record.Decision == nil || record.Decision.Reason == "") {
+				event := HandoffTransition{Status: status, Reason: reason, At: time.Now().UTC()}
+				record.Decision = event.decision()
+				record.History = append(record.History, event)
+			}
 			return nil
 		}
 		if !allowed {
 			return fmt.Errorf("cannot mark handoff %s as %s from %s", id, status, record.Status)
 		}
 		record.Status = status
-		record.History = append(record.History, HandoffTransition{
-			Status: status, Reason: strings.TrimSpace(reason), At: time.Now().UTC(),
-		})
+		event := HandoffTransition{Status: status, Reason: reason, At: time.Now().UTC()}
+		record.History = append(record.History, event)
+		if decision {
+			record.Decision = event.decision()
+		}
+		return nil
+	})
+}
+
+func (event HandoffTransition) decision() *HandoffDecision {
+	return &HandoffDecision{Outcome: strings.ToLower(event.Status), Reason: event.Reason, At: event.At}
+}
+
+func (r *Reflections) updateHandoff(id string, change func(*Handoff) error) (Handoff, error) {
+	var result Handoff
+	err := r.update(func(_ map[string]Reflection) error {
+		records, err := r.readHandoffs()
+		if err != nil {
+			return err
+		}
+		record, err := findHandoff(records, id)
+		if err != nil {
+			return err
+		}
+		if err := change(&record); err != nil {
+			return err
+		}
 		records[id] = record
 		if err := writeRegistry(r.handoffPath(), records); err != nil {
 			return err
@@ -152,6 +201,19 @@ func (r *Reflections) readHandoffs() (map[string]Handoff, error) {
 	}
 	if records == nil {
 		return nil, fmt.Errorf("invalid handoff registry: expected an object")
+	}
+	for id, record := range records {
+		if record.Decision != nil {
+			continue
+		}
+		for i := len(record.History) - 1; i >= 0; i-- {
+			event := record.History[i]
+			if event.Status == "Approved" || event.Status == "Rejected" {
+				record.Decision = event.decision()
+				records[id] = record
+				break
+			}
+		}
 	}
 	return records, nil
 }

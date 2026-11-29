@@ -155,9 +155,22 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	if !reflect.DeepEqual(annotated, want) {
 		t.Fatalf("attaching a reason should preserve other metadata: got %+v, want %+v", annotated, want)
 	}
-	runHandoff("approve", "--reason", "Reviewed", id)
+	for _, args := range [][]string{{"approve", id}, {"reject", id, "--reason", "  "}} {
+		if err := handoff.Run(args, io.Discard); err == nil || !strings.Contains(err.Error(), "non-empty --reason") {
+			t.Fatalf("expected a missing decision reason error, got %v", err)
+		}
+	}
+	runHandoff("review", id, "--reviewer", "alice", "--notes", "Ownership validation passed.")
+	var reviewed singularity.Handoff
+	if err := json.Unmarshal([]byte(runHandoff("show", "--output", "json", id)), &reviewed); err != nil {
+		t.Fatal(err)
+	}
+	if reviewed.Status != "Pending" || reviewed.Decision != nil || len(reviewed.Reviews) != 1 || reviewed.Reviews[0].Reviewer != "alice" {
+		t.Fatalf("review should preserve pending status: %+v", reviewed)
+	}
+	runHandoff("approve", id, "--reason", "Reviewed")
 	assertTarget(allowed)
-	if err := handoff.Run([]string{"reject", id}, io.Discard); err == nil {
+	if err := handoff.Run([]string{"reject", id, "--reason", "Conflicting decision"}, io.Discard); err == nil {
 		t.Fatal("expected rejection of an approved handoff to fail")
 	}
 	runHandoff("cancel", id)
@@ -168,5 +181,8 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	}
 	if archived.Status != "Archived" || len(archived.History) != 3 || archived.History[0].Reason != "Reviewed" {
 		t.Fatalf("unexpected handoff state: %+v", archived)
+	}
+	if archived.Decision == nil || archived.Decision.Outcome != "approved" || archived.Decision.Reason != "Reviewed" || len(archived.Reviews) != 1 {
+		t.Fatalf("review and decision should survive archiving: %+v", archived)
 	}
 }

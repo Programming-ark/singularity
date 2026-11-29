@@ -1,0 +1,7 @@
+Early exercise idea
+
+Create a reflection under anti-user and commit changes to both anti-user/**
+and users/**. Split consolidation should apply only the anti-user change.
+Try deciding the resulting handoff from anti-user, then switch to user and
+decide it there. README.md gives the complete version of this exercise,
+including the Git tree checks.

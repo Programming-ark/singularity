@@ -1,0 +1,8 @@
+Start with README.md in this directory.
+
+Build the current Singularity CLI, initialize the scratch template, and copy
+the template for each exercise. The guide lists commands, interactive answers,
+expected results, and Git checks.
+
+Use distinct ownership paths for the handoff exercises. The negative cases
+explain how to test overlapping ownership separately.

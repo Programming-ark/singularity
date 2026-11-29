@@ -1,0 +1,3 @@
+Finance report fixture
+Period: November
+Test total: 1200

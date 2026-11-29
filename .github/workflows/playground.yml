@@ -1,0 +1,49 @@
+name: CLI Playground
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playground:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PLAYGROUND_DIR: ${{ runner.temp }}/singularity-playground
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build Singularity
+        shell: bash
+        run: |
+          mkdir -p "$PLAYGROUND_DIR/logs"
+          {
+            go version
+            git --version
+            git rev-parse HEAD
+            go build -o "$PLAYGROUND_DIR/singularity" .
+          } 2>&1 | tee "$PLAYGROUND_DIR/logs/build.log"
+      - name: Run the playground
+        run: python3 playground/run.py --binary "$PLAYGROUND_DIR/singularity" --logs "$PLAYGROUND_DIR/logs"
+      - name: Publish the case summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$PLAYGROUND_DIR/logs/summary.md" ]; then
+            cat "$PLAYGROUND_DIR/logs/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload playground traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playground-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/singularity-playground/logs/
+          if-no-files-found: warn

@@ -4,11 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	virtualgit "github.com/Programming-ark/singularity/git"
 	"github.com/Programming-ark/singularity/singularity"
-	gogit "github.com/go-git/go-git/v5"
 )
 
 func TestInitializeRepository(t *testing.T) {
@@ -24,40 +25,41 @@ func TestInitializeRepository(t *testing.T) {
 	if _, err := os.Stat(configPath); err != nil {
 		t.Fatal(err)
 	}
-	repo, err := gogit.PlainOpen(filepath.Join(filepath.Dir(configPath), "repo"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	head, err := repo.Head()
-	if err != nil {
-		t.Fatal(err)
-	}
+	repoPath := filepath.Join(filepath.Dir(configPath), "repo")
+	head := gitOutput(t, repoPath, "symbolic-ref", "HEAD")
 	root, err := virtualgit.ManagedBranchRef("main")
-	if err != nil || head.Name() != root {
-		t.Fatalf("unexpected HEAD %s, want %s (error: %v)", head.Name(), root, err)
+	if err != nil || head != root.String() {
+		t.Fatalf("unexpected HEAD %s, want %s (error: %v)", head, root, err)
 	}
-	commit, err := repo.CommitObject(head.Hash())
-	if err != nil {
-		t.Fatal(err)
+	tip := gitOutput(t, repoPath, "rev-parse", "HEAD")
+	if got := gitOutput(t, repoPath, "rev-list", "--parents", "-n", "1", "HEAD"); got != tip {
+		t.Fatalf("initial commit must have no parents, got %q", got)
 	}
-	tree, err := commit.Tree()
-	if err != nil {
-		t.Fatal(err)
+	if got := gitOutput(t, repoPath, "ls-tree", "-r", "HEAD"); got != "" {
+		t.Fatalf("initial commit must have an empty tree, got %q", got)
 	}
-	if commit.NumParents() != 0 || len(tree.Entries) != 0 || commit.Message != "Initialize Singularity governance" {
-		t.Fatalf("unexpected initial commit: %s with %d tree entries", commit, len(tree.Entries))
+	if got := gitOutput(t, repoPath, "show", "-s", "--format=%s", "HEAD"); got != "Initialize Singularity governance" {
+		t.Fatalf("unexpected initial commit subject: %q", got)
 	}
-	for _, logical := range []string{"users", "release"} {
-		name, err := virtualgit.ManagedBranchRef(logical)
+	refs := strings.Fields(gitOutput(t, repoPath, "for-each-ref", "--format=%(refname)", "refs/heads/"))
+	var wantRefs []string
+	for _, logical := range []string{"main", "users", "release"} {
+		ref, err := virtualgit.ManagedBranchRef(logical)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ref, err := repo.Reference(name, false)
-		if err != nil {
-			t.Fatal(err)
+		wantRefs = append(wantRefs, ref.String())
+	}
+	slices.Sort(wantRefs)
+	if !slices.Equal(refs, wantRefs) {
+		t.Fatalf("managed branches = %v, want %v", refs, wantRefs)
+	}
+	for _, ref := range refs {
+		if !strings.HasPrefix(ref, "refs/heads/sg-") {
+			t.Fatalf("logical branch leaked into physical namespace: %s", ref)
 		}
-		if ref.Hash() != head.Hash() {
-			t.Fatalf("%s points to %s, want %s", name, ref.Hash(), head.Hash())
+		if got := gitOutput(t, repoPath, "rev-parse", ref); got != tip {
+			t.Fatalf("%s points to %s, want %s", ref, got, tip)
 		}
 	}
 }

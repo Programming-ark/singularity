@@ -35,9 +35,11 @@ func TestCheckoutPreservesOneWorkspacePerContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	repoPath := filepath.Join(root, ".singularity", "repo")
-	initialRefs := gitOutput(t, repoPath, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/")
 	write := func(name, body string) {
 		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -63,22 +65,49 @@ func TestCheckoutPreservesOneWorkspacePerContext(t *testing.T) {
 		}
 		return out.String()
 	}
+	finance, err := virtualgit.ManagedBranchRef("finance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	initialHead := gitOutput(t, repoPath, "symbolic-ref", "HEAD")
+	gitOutput(t, repoPath, "symbolic-ref", "HEAD", finance.String())
+	write(filepath.Join(repoPath, "tracked.txt"), "finance committed file")
+	write(filepath.Join(repoPath, "removed.txt"), "finance committed removal candidate")
+	gitOutput(t, repoPath, "add", "--", "tracked.txt", "removed.txt")
+	gitOutput(t, repoPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", "Seed finance files")
+	gitOutput(t, repoPath, "symbolic-ref", "HEAD", initialHead)
+	initialRefs := gitOutput(t, repoPath, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/")
 	checkout("users")
 	write("draft.txt", "first users draft")
+	write("shared/nested/notes.txt", "carried folder")
+	write("tracked.txt", "users version")
+	write("removed.txt", "users version of removal candidate")
 	write(".gitignore", "ignored.txt\n")
 	write("ignored.txt", "shared ignored file")
 	if got := checkout("finance"); !strings.Contains(got, "Saved workspace for users") {
 		t.Fatal(got)
 	}
-	absent("draft.txt")
+	read("draft.txt", "first users draft")
+	read("shared/nested/notes.txt", "carried folder")
+	read("tracked.txt", "finance committed file")
+	read("removed.txt", "finance committed removal candidate")
 	read("ignored.txt", "shared ignored file")
 	write("draft.txt", "finance draft")
+	write("tracked.txt", "finance modified file")
+	if err := os.Remove("removed.txt"); err != nil {
+		t.Fatal(err)
+	}
 	write(".gitignore", "ignored.txt\n")
 	checkout("users")
 	read("draft.txt", "first users draft")
+	read("tracked.txt", "users version")
+	read("removed.txt", "users version of removal candidate")
 	write("draft.txt", "latest users draft")
 	checkout("finance")
 	read("draft.txt", "finance draft")
+	read("tracked.txt", "finance modified file")
+	read("shared/nested/notes.txt", "carried folder")
+	absent("removed.txt")
 	checkout("users")
 	read("draft.txt", "latest users draft")
 
@@ -95,7 +124,9 @@ func TestCheckoutPreservesOneWorkspacePerContext(t *testing.T) {
 			t.Fatalf("snapshot %s has object type %q, want tree", ref, kind)
 		}
 		files := strings.Fields(gitOutput(t, repoPath, "ls-tree", "-r", "--name-only", ref+":workspace"))
-		if strings.Join(files, ",") != ".gitignore,draft.txt" {
+		names := strings.Join(files, ",")
+		if names != ".gitignore,draft.txt,shared/nested/notes.txt,tracked.txt" &&
+			names != ".gitignore,draft.txt,removed.txt,shared/nested/notes.txt,tracked.txt" {
 			t.Fatalf("snapshot contains unexpected paths: %v", files)
 		}
 		drafts[gitOutput(t, repoPath, "show", ref+":workspace/draft.txt")] = true
@@ -109,10 +140,6 @@ func TestCheckoutPreservesOneWorkspacePerContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	usersHead, err := repo.Reference(plumbing.HEAD, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	finance, err := virtualgit.ManagedBranchRef("finance")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -294,7 +294,9 @@ This approach minimizes overhead while maintaining strict governance.
 When you run `singularity checkout finance` from `users`, Singularity first
 saves the uncommitted changes in `users`. A successful save replaces that
 branch's previous snapshot. Checkout then switches the logical context and
-loads the target branch's workspace.
+loads the target branch's workspace. Files from the outgoing workspace carry
+over where they fit alongside the destination's tracked files and saved
+workspace. The destination keeps its saved edits and deletions.
 
 When you check out `users` again, Singularity automatically restores its saved
 state if the branch still has the snapshot's base tree. If new commits,

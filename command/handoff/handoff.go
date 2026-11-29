@@ -3,19 +3,18 @@ package handoff
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/Programming-ark/singularity/singularity"
+	"github.com/Programming-ark/singularity/terminal"
 	"go.yaml.in/yaml/v3"
 )
 
 func Run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintln(out, "Usage: singularity handoff <reason|show|list|review|approve|reject|cancel|archive>")
-		return err
+		return terminal.Help(out, "handoff", "singularity handoff <reason|show|list|review|approve|reject|cancel|archive>")
 	}
 
 	command, remaining := args[0], args[1:]
@@ -49,26 +48,16 @@ func flagsAfterID(args []string) []string {
 	return args
 }
 
-func flags(command, usage string, out io.Writer) *flag.FlagSet {
-	options := flag.NewFlagSet("singularity handoff "+command, flag.ContinueOnError)
-	options.SetOutput(out)
-	options.Usage = func() {
-		fmt.Fprintf(out, "Usage: singularity handoff %s %s\n", command, usage)
-		options.PrintDefaults()
-	}
-	return options
+func flags(command, usage string, out io.Writer) *terminal.CommandFlags {
+	return terminal.Flags(out, "singularity handoff "+command, usage)
 }
 
-func withRepository(options *flag.FlagSet, args []string, positionals int, run func(*singularity.Reflections) error) error {
-	if err := options.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
+func withRepository(options *terminal.CommandFlags, args []string, positionals int, run func(*singularity.Reflections) error) error {
+	if proceed, err := options.Parse(args); !proceed {
 		return err
 	}
 	if options.NArg() != positionals {
-		options.Usage()
-		return fmt.Errorf("expected %d positional arguments", positionals)
+		return fmt.Errorf("usage: %s", options.UsageLine())
 	}
 	repo, err := singularity.OpenReflections(singularity.PolicyPath)
 	if err != nil {
@@ -77,7 +66,7 @@ func withRepository(options *flag.FlagSet, args []string, positionals int, run f
 	return run(repo)
 }
 
-func outputFlag(options *flag.FlagSet) *string {
+func outputFlag(options *terminal.CommandFlags) *string {
 	format := "table"
 	options.Func("output", "table, json, or yaml", func(value string) error {
 		switch value {

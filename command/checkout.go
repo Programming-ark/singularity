@@ -9,13 +9,12 @@ import (
 )
 
 func Checkout(args []string, out io.Writer) error {
-	const usage = "Usage: singularity checkout <context-name-or-reflection-id>"
+	const usage = "singularity checkout <context-name-or-reflection-id>"
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		_, err := fmt.Fprintln(out, usage)
-		return err
+		return terminal.Help(out, "checkout", usage)
 	}
 	if len(args) != 1 {
-		return fmt.Errorf("%s", usage)
+		return fmt.Errorf("usage: %s", usage)
 	}
 	repo, err := singularity.OpenReflections(singularity.PolicyPath)
 	if err != nil {
@@ -32,5 +31,5 @@ func Checkout(args []string, out io.Writer) error {
 	if result.Restored {
 		sections = append(sections, terminal.Section{Body: "Restored workspace for " + result.To})
 	}
-	return terminal.Document(out, "workspace checkout", sections...)
+	return terminal.Notice(out, "workspace checkout", terminal.Success, sections...)
 }

@@ -78,6 +78,10 @@ func (r *Reflections) Show(name string) (Reflection, error) {
 	return findReflection(records, name)
 }
 
+func (r *Reflections) DomainOwnedPaths(domain string) []string {
+	return slices.Clone(r.policy.Domains[domain].Paths)
+}
+
 func (r *Reflections) Create(draft Reflection) error {
 	name, domain := strings.TrimSpace(draft.Name), strings.TrimSpace(draft.Domain)
 	description := strings.TrimSpace(draft.Description)

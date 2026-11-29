@@ -8,12 +8,15 @@ import (
 	"github.com/Programming-ark/singularity/command"
 	"github.com/Programming-ark/singularity/command/handoff"
 	"github.com/Programming-ark/singularity/command/reflection"
+	"github.com/Programming-ark/singularity/terminal"
 )
 
 func run(args []string, out io.Writer) error {
-	if len(args) == 0 {
-		fmt.Fprintln(out, "hello world")
-		return nil
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		return terminal.Help(out, "singularity", "singularity <command>", terminal.Section{
+			Title: "commands",
+			Body:  "init        Configure repository governance\ncheckout    Switch logical context\nreflection  Manage reflections\nhandoff     Inspect and review handoffs",
+		})
 	}
 
 	switch args[0] {
@@ -32,7 +35,7 @@ func run(args []string, out io.Writer) error {
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		_ = terminal.Notice(os.Stderr, "command failed", terminal.Error, terminal.Section{Body: err.Error(), Tone: terminal.Error})
 		os.Exit(1)
 	}
 }

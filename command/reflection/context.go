@@ -19,8 +19,7 @@ func contextCommand(args []string, out io.Writer) error {
 		case 1:
 			record, err = repo.SelectReflection(options.Arg(0))
 		default:
-			options.Usage()
-			return fmt.Errorf("expected at most one reflection name or ID")
+			return fmt.Errorf("usage: %s", options.UsageLine())
 		}
 		if err != nil {
 			return err

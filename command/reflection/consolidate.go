@@ -36,7 +36,7 @@ func consolidate(args []string, out io.Writer) error {
 		} else {
 			sections = append(sections, terminal.Section{Title: "verification", Body: checks})
 		}
-		sections = append(sections, terminal.Section{Title: "result", Body: "Status  " + status})
+		sections = append(sections, terminal.Section{Title: "result", Body: "Status  " + status, Tone: terminal.StatusTone(status)})
 		return errors.Join(terminal.Document(out, "consolidation", sections...), blocked)
 	})
 }

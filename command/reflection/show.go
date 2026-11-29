@@ -65,7 +65,7 @@ func show(args []string, out io.Writer) error {
 		var metadata bytes.Buffer
 		table := tabwriter.NewWriter(&metadata, 0, 0, 2, ' ', 0)
 		for _, row := range [][2]string{
-			{"ID", record.ID}, {"Name", record.Name}, {"Domain", record.Domain}, {"Status", record.Status},
+			{"ID", record.ID}, {"Name", record.Name}, {"Domain", record.Domain},
 			{"Parent context", record.Parent}, {"Priority", record.Priority}, {"Archive reason", record.ArchiveReason},
 		} {
 			if row[1] != "" {
@@ -79,7 +79,9 @@ func show(args []string, out io.Writer) error {
 		}
 		sections := []terminal.Section{
 			{Body: strings.TrimSuffix(metadata.String(), "\n")},
+			{Title: "status", Body: record.Status, Tone: terminal.StatusTone(record.Status)},
 			{Title: "description", Body: description},
+			{Title: "domain owned paths", Body: displayList(repo.DomainOwnedPaths(record.Domain))},
 			{Title: "tags", Body: displayList(record.Scopes)},
 		}
 		if result.Lineage != nil {

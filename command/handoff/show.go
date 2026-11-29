@@ -27,8 +27,9 @@ func show(args []string, out io.Writer) error {
 
 func document(out io.Writer, record singularity.Handoff) error {
 	sections := []terminal.Section{
-		{Body: fmt.Sprintf("ID             %s\nSource         %s (%s)\nTarget domain  %s\nStatus         %s\nCreated        %s",
-			record.ID, record.Source, record.SourceDomain, record.TargetDomain, record.Status, record.CreatedAt.Format(time.RFC3339))},
+		{Body: fmt.Sprintf("ID             %s\nSource         %s (%s)\nTarget domain  %s\nCreated        %s",
+			record.ID, record.Source, record.SourceDomain, record.TargetDomain, record.CreatedAt.Format(time.RFC3339))},
+		{Title: "status", Body: record.Status, Tone: terminal.StatusTone(record.Status)},
 		{Title: "changed paths", Body: strings.Join(record.Paths, "\n")},
 	}
 	if record.Reason != "" {
@@ -43,7 +44,8 @@ func document(out io.Writer, record singularity.Handoff) error {
 	}
 	if record.Decision != nil {
 		sections = append(sections, terminal.Section{Title: "decision",
-			Body: fmt.Sprintf("%s  %s\n%s", record.Decision.Outcome, record.Decision.At.Format(time.RFC3339), record.Decision.Reason)})
+			Body: fmt.Sprintf("%s  %s\n%s", record.Decision.Outcome, record.Decision.At.Format(time.RFC3339), record.Decision.Reason),
+			Tone: terminal.StatusTone(record.Decision.Outcome)})
 	}
 	if len(record.History) > 0 {
 		var history strings.Builder

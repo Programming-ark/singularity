@@ -15,6 +15,6 @@ func archive(args []string, out io.Writer) error {
 		if err := repo.Archive(options.Arg(0), *reason, *force); err != nil {
 			return err
 		}
-		return terminal.Document(out, "reflection archived", terminal.Section{Body: "Reflection  " + options.Arg(0)})
+		return terminal.Notice(out, "reflection archived", terminal.Success, terminal.Section{Body: "Reflection  " + options.Arg(0)})
 	})
 }

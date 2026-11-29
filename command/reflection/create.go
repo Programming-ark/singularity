@@ -38,6 +38,6 @@ func create(args []string, out io.Writer) error {
 		}); err != nil {
 			return err
 		}
-		return terminal.Document(out, "reflection created", terminal.Section{Body: "Name  " + strings.TrimSpace(*name)})
+		return terminal.Notice(out, "reflection created", terminal.Success, terminal.Section{Body: "Name  " + strings.TrimSpace(*name)})
 	})
 }

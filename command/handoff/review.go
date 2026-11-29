@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Programming-ark/singularity/singularity"
+	"github.com/Programming-ark/singularity/terminal"
 	"github.com/charmbracelet/huh"
 )
 
@@ -28,7 +29,7 @@ func review(args []string, out io.Writer) error {
 			if err := huh.NewForm(
 				huh.NewGroup(huh.NewInput().Title("Reviewer").Value(reviewer).Validate(required)),
 				huh.NewGroup(huh.NewText().Title("Review notes").Value(notes).Validate(required)),
-			).WithOutput(out).Run(); err != nil {
+			).WithOutput(out).WithTheme(terminal.PromptTheme()).Run(); err != nil {
 				return err
 			}
 		}

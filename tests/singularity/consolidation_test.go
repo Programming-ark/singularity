@@ -14,9 +14,6 @@ import (
 	"github.com/Programming-ark/singularity/command/reflection"
 	virtualgit "github.com/Programming-ark/singularity/git"
 	"github.com/Programming-ark/singularity/singularity"
-	gogit "github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/object"
 )
 
 func TestConsolidateCurrentReflection(t *testing.T) {
@@ -37,10 +34,6 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 		t.Fatal(err)
 	}
 	repoPath := filepath.Join(workdir, ".singularity", "repo")
-	repo, err := gogit.PlainOpen(repoPath)
-	if err != nil {
-		t.Fatal(err)
-	}
 	target, err := virtualgit.ManagedBranchRef("users")
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +41,13 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	if err := reflection.Run([]string{"consolidate"}, io.Discard); err == nil {
 		t.Fatal("expected root context to be rejected")
 	}
+	root := gitOutput(t, repoPath, "symbolic-ref", "HEAD")
+	rootTip := gitOutput(t, repoPath, "rev-parse", root)
+	finance, err := virtualgit.ManagedBranchRef("finance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	financeTip := gitOutput(t, repoPath, "rev-parse", finance.String())
 	if err := reflection.Run([]string{"context", "auth"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +55,7 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	if err := reflection.Run([]string{"context"}, &context); err != nil || !strings.Contains(context.String(), "auth") {
 		t.Fatalf("unexpected active context: %v, %s", err, context.String())
 	}
-	tree, err := repo.Worktree()
-	if err != nil {
-		t.Fatal(err)
-	}
-	commit := func(name string) plumbing.Hash {
+	commit := func(name string) string {
 		t.Helper()
 		file := filepath.Join(repoPath, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -68,25 +64,16 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 		if err := os.WriteFile(file, []byte("work"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tree.Add(name); err != nil {
-			t.Fatal(err)
-		}
-		hash, err := tree.Commit(name, &gogit.CommitOptions{
-			Author: &object.Signature{Name: "Test", Email: "test@example.com"},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return hash
+		gitOutput(t, repoPath, "add", "--", name)
+		gitOutput(t, repoPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-m", name)
+		return gitOutput(t, repoPath, "rev-parse", "HEAD")
 	}
-	assertTarget := func(want plumbing.Hash) {
+	assertTarget := func(want string) {
 		t.Helper()
-		ref, err := repo.Reference(target, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ref.Hash() != want {
-			t.Fatalf("target points to %s, want %s", ref.Hash(), want)
+		for ref, tip := range map[string]string{target.String(): want, root: rootTip, finance.String(): financeTip} {
+			if got := gitOutput(t, repoPath, "rev-parse", ref); got != tip {
+				t.Fatalf("%s points to %s, want %s", ref, got, tip)
+			}
 		}
 	}
 	allowed := commit("users/auth/login.go")
@@ -123,7 +110,7 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &details); err != nil {
 		t.Fatal(err)
 	}
-	if len(details.Handoffs) != 1 || details.Handoffs[0].SourceCommit != crossDomainCommit.String() ||
+	if len(details.Handoffs) != 1 || details.Handoffs[0].SourceCommit != crossDomainCommit ||
 		details.Handoffs[0].TargetDomain != "finance" || strings.Join(details.Handoffs[0].Paths, ",") != "finance/ledger.go" {
 		t.Fatalf("unexpected handoffs: %+v", details.Handoffs)
 	}

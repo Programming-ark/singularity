@@ -34,6 +34,8 @@ func TestCheckoutPreservesOneWorkspacePerContext(t *testing.T) {
 	if err := singularity.InitializeRepository(singularity.PolicyPath, policy); err != nil {
 		t.Fatal(err)
 	}
+	repoPath := filepath.Join(root, ".singularity", "repo")
+	initialRefs := gitOutput(t, repoPath, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/")
 	write := func(name, body string) {
 		t.Helper()
 		if err := os.WriteFile(name, []byte(body), 0o644); err != nil {
@@ -80,7 +82,28 @@ func TestCheckoutPreservesOneWorkspacePerContext(t *testing.T) {
 	checkout("users")
 	read("draft.txt", "latest users draft")
 
-	repoPath := filepath.Join(root, ".singularity", "repo")
+	if got := gitOutput(t, repoPath, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/"); got != initialRefs {
+		t.Fatalf("workspace switches changed commit history or branches:\n%s", got)
+	}
+	refs := strings.Fields(gitOutput(t, repoPath, "for-each-ref", "--format=%(refname)", "refs/singularity/snapshots/"))
+	if len(refs) != 2 {
+		t.Fatalf("expected one snapshot per dirty context, got %v", refs)
+	}
+	drafts := make(map[string]bool)
+	for _, ref := range refs {
+		if kind := gitOutput(t, repoPath, "cat-file", "-t", ref); kind != "tree" {
+			t.Fatalf("snapshot %s has object type %q, want tree", ref, kind)
+		}
+		files := strings.Fields(gitOutput(t, repoPath, "ls-tree", "-r", "--name-only", ref+":workspace"))
+		if strings.Join(files, ",") != ".gitignore,draft.txt" {
+			t.Fatalf("snapshot contains unexpected paths: %v", files)
+		}
+		drafts[gitOutput(t, repoPath, "show", ref+":workspace/draft.txt")] = true
+	}
+	if !drafts["latest users draft"] || !drafts["finance draft"] {
+		t.Fatalf("unexpected snapshot contents: %v", drafts)
+	}
+
 	repo, err := gogit.PlainOpen(repoPath)
 	if err != nil {
 		t.Fatal(err)

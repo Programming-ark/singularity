@@ -85,7 +85,7 @@ The `.singularity` directory contains:
 - domain definitions
 - branch mappings
 - repository metadata
-- workspace snapshots
+- one recoverable workspace snapshot per logical branch
 - the hidden Git repository
 
 Direct Git interaction is intentionally abstracted away to prevent governance bypass.
@@ -270,7 +270,8 @@ branch names internally.
 
 Singularity intentionally avoids permanent background daemons.
 
-Repository synchronization occurs on demand.
+Repository synchronization occurs on demand. The active managed Git commit is
+the baseline for comparing the visible workspace with the managed repository.
 
 When commands such as:
 
@@ -286,9 +287,30 @@ are executed, Singularity:
 3. Validates governance policies.
 4. Synchronizes approved changes into the hidden Git repository.
 5. Executes the required Git operations.
-6. Updates workspace snapshots.
 
 This approach minimizes overhead while maintaining strict governance.
+
+### Recover uncommitted work after switching branches
+
+In the planned checkout workflow, switching from `users` to `finance` first
+saves the uncommitted changes in `users`. A successful save replaces that
+branch's previous snapshot. Checkout then switches the logical context and
+loads the target branch's workspace.
+
+When you check out `users` again, Singularity offers to restore its saved state.
+Declining leaves the snapshot available for manual restoration. Restoration
+applies the saved changes against the current branch state. If new commits,
+consolidation, or handoffs cause conflicts, Singularity preserves the snapshot
+while you resolve the conflicts in the workspace. Git retains the commit
+history and branch lineage.
+
+The planned snapshot commands operate on the active logical branch:
+
+| Command | Effect |
+| --- | --- |
+| `singularity snapshot save` | Replace the saved workspace state with the current uncommitted work. |
+| `singularity snapshot restore` | Apply the saved workspace state to the current workspace. |
+| `singularity snapshot clear` | Remove the saved workspace state. |
 
 ---
 

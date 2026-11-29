@@ -358,8 +358,9 @@ Violations trigger governance actions instead of silently entering repository hi
 For example, consolidating `user-signin` applies its work to `users`, its
 parent. Lineage determines the destination.
 
-Select a reflection with `singularity reflection context <name-or-id>`, then
-run `singularity reflection consolidate`. See the
+Select a reflection with `singularity checkout <name-or-id>`, save its work
+with `singularity commit -m "Describe the change"`, then run
+`singularity reflection consolidate`. See the
 [reflection command guide](docs/reflection-commands.md) for usage.
 The command checks lineage and domain ownership, then fast-forwards the parent
 through the reflection's linear commit history. It leaves the active context in
@@ -367,8 +368,10 @@ place. When the parent has diverged or the reflection contains a merge in the
 history being applied, consolidation stops and leaves both branch tips intact.
 
 If the cross-domain strategy is **Handoff**, changes owned by another domain
-register a pending handoff to that domain and block consolidation. Inspect the
-records with `singularity reflection show --handoffs <name-or-id>`.
+register a pending handoff to that domain and block the entire consolidation.
+Inspect the records with `singularity reflection show --handoffs <name-or-id>`.
+Once every handoff for the commit range is approved, rerun consolidation to
+apply all changes in one update. A rejection leaves the parent unchanged.
 
 **A handoff routes work to the domain that owns it.** If `user-signin` needs
 a change under `finance/`, the `users` domain sends a handoff request to
@@ -520,7 +523,10 @@ Saving a new snapshot replaces the previous snapshot for that logical branch.
 Checkout automatically restores the destination's latest snapshot when its
 base tree still matches the destination branch. If the branch has changed
 since the snapshot was saved, checkout stops and preserves the snapshot and
-current context. Snapshots use private refs in the managed Git repository.
+current context. Files carry across contexts wherever they fit alongside the
+destination's tracked files and saved workspace. The destination keeps its
+own contents and saved deletions. Ownership is checked during consolidation.
+Snapshots use private refs in the managed Git repository.
 Tracked edits and deletions and non-ignored new files are captured. Ignored
 untracked files and repository internals stay outside the snapshot.
 
@@ -560,16 +566,10 @@ Singularity does not run permanent background services.
 
 Synchronization occurs on demand.
 
-Commands such as:
-
-```bash
-singularity status
-singularity commit
-```
-
-compare the projected workspace against the managed repository and validate changes against governance policies.
-
-Only validated changes enter Git history.
+`singularity commit -m "Describe the change"` records the visible workspace in
+the active reflection's Git history. Checkout snapshots use separate private
+tree refs to recover uncommitted work. Consolidation checks ownership and
+required handoff approvals before advancing the parent.
 
 ---
 

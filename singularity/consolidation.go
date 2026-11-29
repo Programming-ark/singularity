@@ -17,6 +17,8 @@ type ConsolidationResult struct {
 	Target   string
 	Changed  bool
 	Handoffs []Handoff
+	Blocked  bool
+	Rejected bool
 }
 
 // Consolidate applies committed work from the active reflection to its parent.
@@ -75,7 +77,17 @@ func (r *Reflections) Consolidate() (ConsolidationResult, error) {
 		}
 		if len(transfers) > 0 {
 			result.Handoffs, err = r.registerHandoffs(source, target.Hash, tip.Hash, transfers)
-			return err
+			if err != nil {
+				return err
+			}
+			for _, handoff := range result.Handoffs {
+				result.Blocked = result.Blocked || handoff.Status != "Approved" ||
+					handoff.Decision == nil || handoff.Decision.Outcome != "approved" || strings.TrimSpace(handoff.Decision.Reason) == ""
+				result.Rejected = result.Rejected || (handoff.Decision != nil && handoff.Decision.Outcome == "rejected")
+			}
+			if result.Blocked {
+				return nil
+			}
 		}
 		next := plumbing.NewHashReference(targetRef.Name(), sourceRef.Hash())
 		if err := r.repo.Storer.CheckAndSetReference(next, targetRef); err != nil {

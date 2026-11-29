@@ -36,6 +36,7 @@ Approve or reject a pending handoff with a non-empty reason. The decision
 and rationale are recorded separately from the initial handoff reason and
 the review notes. Cancel a pending or approved handoff.
 Archive a rejected, cancelled, or completed handoff. Changes in status and
-their reasons are retained in the handoff history. Approval records a
-decision in the local registry. Applying approved work and checking reviewer
-identity are planned.
+their reasons are retained in the handoff history. Approval records a decision
+in the local registry. Once every required handoff is approved, run
+`singularity reflection consolidate` from the source reflection to apply the
+entire approved commit range. Reviewer identity verification is planned.

@@ -62,6 +62,7 @@ Fallback fonts:
 - Consolas
 
 Use a dense, terminal-oriented layout with strong alignment and predictable spacing.
+Font selection is controlled by the user's terminal emulator.
 
 ---
 
@@ -90,6 +91,10 @@ Example:
 Outputs should be visually framed using box-drawing characters.
 
 Every section should have a clear title and boundary.
+
+Human-readable help and errors use the same document frame. Narrow terminals
+wrap content and use a plain layout when the frame would leave too little room.
+JSON and YAML output use their native formats.
 
 ---
 

@@ -1,8 +1,6 @@
 package command
 
 import (
-	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -12,25 +10,21 @@ import (
 	"github.com/Programming-ark/singularity/singularity"
 	"github.com/Programming-ark/singularity/terminal"
 	"github.com/charmbracelet/huh"
-	"github.com/charmbracelet/lipgloss"
 )
 
 func Initialize(flags []string, out io.Writer) error {
-	options := flag.NewFlagSet("singularity init", flag.ContinueOnError)
-	options.SetOutput(out)
+	options := terminal.Flags(out, "singularity init", "[--advanced]")
 	advanced := options.Bool("advanced", false, "configure detailed repository governance")
-	if err := options.Parse(flags); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
+	if proceed, err := options.Parse(flags); !proceed {
 		return err
 	}
 	if options.NArg() > 0 {
 		return fmt.Errorf("unexpected argument for init: %q", options.Arg(0))
 	}
 
-	fmt.Fprintln(out, "Welcome to Singularity.")
-	fmt.Fprintln(out, "This wizard collects the settings for your repository's governance policy.")
+	if err := terminal.Document(out, "initialize repository", terminal.Section{Body: "Set the governance policy for this workspace."}); err != nil {
+		return err
+	}
 
 	wizard := initWizard{out: out}
 	if err := wizard.configure(*advanced); err != nil {
@@ -54,12 +48,12 @@ func Initialize(flags []string, out io.Writer) error {
 
 	settings := terminal.Section{Title: "governance settings", Body: strings.TrimSpace(wizard.history.answersBefore(nil))}
 	if !proceed {
-		return terminal.Document(out, "initialization cancelled", settings)
+		return terminal.Notice(out, "initialization cancelled", terminal.Warning, settings)
 	}
 	if err := singularity.InitializeRepository(singularity.PolicyPath, wizard.policy); err != nil {
 		return err
 	}
-	return terminal.Document(out, "repository initialized",
+	return terminal.Notice(out, "repository initialized", terminal.Success,
 		terminal.Section{Body: fmt.Sprintf("Policy      %s\nRepository  .singularity/repo/.git", singularity.PolicyPath)},
 		settings,
 	)
@@ -245,14 +239,7 @@ func (w *initWizard) run(prompts ...answeredPrompt) error {
 		groups = append(groups, huh.NewGroup(prompt.field))
 	}
 	w.history = append(w.history, prompts...)
-	theme := huh.ThemeCharm()
-	accent := lipgloss.AdaptiveColor{Light: "#92400e", Dark: string(terminal.Accent)}
-	theme.Focused.Title = theme.Focused.Title.Foreground(accent)
-	theme.Focused.SelectSelector = theme.Focused.SelectSelector.Foreground(accent)
-	theme.Focused.MultiSelectSelector = theme.Focused.MultiSelectSelector.Foreground(accent)
-	theme.Focused.SelectedPrefix = theme.Focused.SelectedPrefix.Foreground(accent)
-	theme.Focused.FocusedButton = theme.Focused.FocusedButton.Foreground(lipgloss.Color("#171717")).Background(terminal.Accent)
-	return huh.NewForm(groups...).WithLayout(w.history).WithOutput(w.out).WithTheme(theme).Run()
+	return huh.NewForm(groups...).WithLayout(w.history).WithOutput(w.out).WithTheme(terminal.PromptTheme()).Run()
 }
 
 func requiredInput(title string, value *string) answeredPrompt {

@@ -11,9 +11,10 @@ import (
 )
 
 func consolidate(args []string, out io.Writer) error {
-	options := flags("consolidate", "", out)
+	options := flags("consolidate", "[--handoff-mode wait|split]", out)
+	mode := options.String("handoff-mode", string(singularity.HandoffWait), "wait for all approvals or split out in-domain changes")
 	return withRepository(options, args, 0, func(repo *singularity.Reflections) error {
-		result, err := repo.Consolidate()
+		result, err := repo.Consolidate(singularity.HandoffMode(*mode))
 		if err != nil {
 			return err
 		}
@@ -33,6 +34,13 @@ func consolidate(args []string, out io.Writer) error {
 				status = "rejected"
 				blocked = fmt.Errorf("consolidation rejected by a required handoff decision")
 			}
+			if result.Partial {
+				status = "in-domain changes applied; handoffs pending"
+				if result.Rejected {
+					status = "in-domain changes applied; cross-domain changes rejected"
+				}
+				blocked = nil
+			}
 		} else if len(result.Handoffs) > 0 {
 			checks += "\n[x] all required handoffs approved"
 		}
@@ -40,7 +48,11 @@ func consolidate(args []string, out io.Writer) error {
 		if len(result.Handoffs) > 0 {
 			sections = append(sections, terminal.Section{Title: "handoffs", Body: handoffSummary(result.Handoffs)})
 		}
-		sections = append(sections, terminal.Section{Title: "result", Body: "Status  " + status, Tone: terminal.StatusTone(status)})
+		tone := terminal.StatusTone(status)
+		if result.Partial && result.Blocked {
+			tone = terminal.Warning
+		}
+		sections = append(sections, terminal.Section{Title: "result", Body: "Status  " + status, Tone: tone})
 		return errors.Join(terminal.Document(out, "consolidation", sections...), blocked)
 	})
 }

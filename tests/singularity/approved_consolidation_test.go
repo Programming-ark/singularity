@@ -17,12 +17,16 @@ import (
 )
 
 func TestConsolidationRequiresAllHandoffApprovals(t *testing.T) {
-	for _, reject := range []bool{false, true} {
-		name := "approved"
-		if reject {
-			name = "rejected"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode string
+		reject     bool
+	}{
+		{"wait approved", "wait", false},
+		{"wait rejected", "wait", true},
+		{"split approved", "split", false},
+		{"split rejected", "split", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			policy := singularity.RepositoryPolicy{
 				RootBranch: "main",
@@ -67,16 +71,34 @@ func TestConsolidationRequiresAllHandoffApprovals(t *testing.T) {
 			if got := gitOutput(t, repo, "ls-tree", "-r", "--name-only", source); got != "billing/change.txt\nfinance/change.txt\nusers/change.txt" {
 				t.Fatalf("unexpected committed tree: %q", got)
 			}
-			assertBlocked := func(reason string) {
-				t.Helper()
-				if err := reflection.Run([]string{"consolidate"}, io.Discard); err == nil || !strings.Contains(err.Error(), reason) {
-					t.Fatalf("expected %s consolidation, got %v", reason, err)
+			consolidate := []string{"consolidate", "--handoff-mode", tc.mode}
+			stagedParent := base
+			if tc.mode == "split" {
+				if got := run(reflection.Run, consolidate...); !strings.Contains(got, "in-domain changes applied") {
+					t.Fatalf("split did not report partial application: %s", got)
 				}
-				if got := gitOutput(t, repo, "rev-parse", parent.String()); got != base {
-					t.Fatalf("blocked consolidation advanced the parent to %s", got)
+				stagedParent = gitOutput(t, repo, "rev-parse", parent.String())
+				if stagedParent == base {
+					t.Fatal("split did not advance the parent with in-domain work")
+				}
+				if got := gitOutput(t, repo, "ls-tree", "-r", "--name-only", parent.String()); got != "users/change.txt" {
+					t.Fatalf("split leaked cross-domain changes into parent: %q", got)
 				}
 			}
-			assertBlocked("blocked")
+			assertWithheld := func(reason string) {
+				t.Helper()
+				if tc.mode == "split" {
+					if got := run(reflection.Run, consolidate...); !strings.Contains(got, "in-domain changes applied") {
+						t.Fatalf("expected split progress: %s", got)
+					}
+				} else if err := reflection.Run(consolidate, io.Discard); err == nil || !strings.Contains(err.Error(), reason) {
+					t.Fatalf("expected %s consolidation, got %v", reason, err)
+				}
+				if got := gitOutput(t, repo, "rev-parse", parent.String()); got != stagedParent {
+					t.Fatalf("retry advanced the parent before approval to %s", got)
+				}
+			}
+			assertWithheld("blocked")
 			var handoffs []singularity.Handoff
 			if err := json.Unmarshal([]byte(run(handoff.Run, "list", "--output", "json")), &handoffs); err != nil {
 				t.Fatal(err)
@@ -85,16 +107,30 @@ func TestConsolidationRequiresAllHandoffApprovals(t *testing.T) {
 				t.Fatalf("expected two handoff requests, got %v", handoffs)
 			}
 			run(handoff.Run, "approve", handoffs[0].ID, "--reason", "Ownership review passed")
-			assertBlocked("blocked")
-			if reject {
+			assertWithheld("blocked")
+			if tc.reject {
 				run(handoff.Run, "reject", handoffs[1].ID, "--reason", "Changes need another review")
-				assertBlocked("rejected")
+				assertWithheld("rejected")
 				return
 			}
 			run(handoff.Run, "approve", handoffs[1].ID, "--reason", "Ownership review passed")
-			run(reflection.Run, "consolidate")
-			if got := gitOutput(t, repo, "rev-parse", parent.String()); got != source {
-				t.Fatalf("parent = %s, want whole approved commit %s", got, source)
+			run(reflection.Run, consolidate...)
+			wantTree := gitOutput(t, repo, "rev-parse", source+"^{tree}")
+			if got := gitOutput(t, repo, "rev-parse", parent.String()+"^{tree}"); got != wantTree {
+				t.Fatalf("parent tree = %s, want full approved tree %s", got, wantTree)
+			}
+			if got := run(reflection.Run, consolidate...); !strings.Contains(got, "already up to date") {
+				t.Fatalf("finished consolidation should be idempotent: %s", got)
+			}
+			if tc.mode == "split" {
+				if err := os.WriteFile(filepath.Join("users", "next.txt"), []byte("next"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				run(command.Commit, "-m", "Record more in-domain work")
+				run(reflection.Run, consolidate...)
+				if got := gitOutput(t, repo, "show", parent.String()+":users/next.txt"); got != "next" {
+					t.Fatalf("subsequent consolidation lost new work: %q", got)
+				}
 			}
 		})
 	}

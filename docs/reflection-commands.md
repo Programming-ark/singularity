@@ -41,7 +41,9 @@ a name or ID. `--lineage` displays ancestors and direct children.
 ```bash
 singularity reflection context auth
 singularity commit -m "Implement authentication"
-singularity reflection consolidate
+singularity reflection consolidate --handoff-mode wait
+# Or apply in-domain changes immediately
+singularity reflection consolidate --handoff-mode split
 ```
 
 Commit captures tracked edits and deletions plus non-ignored new files from
@@ -50,19 +52,22 @@ Git author configuration. Checkout snapshots remain separate Git tree refs
 for recovering uncommitted work.
 
 Consolidation applies committed work to the active reflection's recorded
-parent. It checks that the history can fast-forward and that each changed
-path is owned by the reflection's domain.
+parent. It validates linear source history and resolves ownership of changed paths.
 
 Under the **Handoff** strategy, consolidation groups changes owned by other
-domains and registers one pending handoff per destination domain. The command
-reports the handoff IDs and exits with a blocked result. The parent does not
-advance, including when the same range also contains in-domain work. Retrying
-the same commit range reuses the existing handoffs. Use `show --handoffs` to
-inspect them. A pending handoff records the source commits and affected paths
-for review. See the [handoff command guide](handoff-commands.md) for review
-commands. After every handoff for the exact commit range is approved, rerun
-consolidation to apply the whole range in one update. Rejection keeps the
-entire range out of the parent, including in-domain work.
+domains and registers one pending handoff per destination domain. Retrying
+the same commit range reuses those records. Use `show --handoffs` to inspect
+them and see the [handoff command guide](handoff-commands.md) for review commands.
+
+- **Wait** holds the entire batch. Rerun consolidation after every handoff
+  for the range is approved to apply it. A rejection leaves the parent
+  unchanged.
+- **Split** records in-domain changes in a parent commit immediately.
+  Rerun consolidation after every handoff for the range is approved to apply
+  the remaining changes. A rejection leaves those changes out while retaining
+  what was already applied. Retrying the same split creates no duplicate
+  parent commit. If the parent advances independently after a split,
+  Singularity stops instead of overwriting its newer history.
 
 The **Reject Merge** strategy rejects cross-domain changes without creating
 handoffs. A path with no owner or multiple owners blocks consolidation.

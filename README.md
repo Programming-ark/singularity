@@ -2,136 +2,174 @@
 
 **Ownership-aware governance built on top of Git.**
 
-Singularity models who owns each part of a repository, where work belongs, and how changes move between domains. Git stores history. Singularity uses ownership, scope, and lineage to govern changes in a projected workspace.
+Singularity governs how work moves through a repository.
 
-Instead of allowing contributors to interact directly with Git branches, Singularity manages repository state through logical branches, governance policies, and a hidden Git context. Developers work within a projected workspace while Singularity orchestrates the underlying Git operations.
+Git answers:
+
+```text
+What changed?
+```
+
+Singularity answers:
+
+```text
+Who owns it?
+Where does it belong?
+How did it get here?
+How is it allowed to evolve?
+```
+
+Instead of relying on branch naming conventions, code reviews, and team agreements to enforce repository boundaries, Singularity introduces ownership domains, lineage tracking, reflections, scopes, and governed handoffs.
+
+Git remains the source of truth for history.
+
+Singularity becomes the source of truth for ownership and governance.
 
 ---
 
-## Why Singularity Exists
+# Why Singularity Exists
 
-Modern repositories often suffer from common governance problems:
+Modern repositories often suffer from governance problems that Git cannot solve alone.
+
+Examples:
 
 - Teams accidentally modify areas outside their ownership.
-- Work in one reflection can drift beyond its declared scope.
-- Architectural boundaries become blurred over time.
-- Domain experts become bottlenecks for reviewing unrelated work.
-- Repository rules rely on conventions rather than enforcement.
+- Work drifts beyond its intended purpose.
+- Architectural boundaries become blurred.
+- Ownership becomes tribal knowledge.
+- Cross-team collaboration lacks traceability.
+- Repository structure relies on convention rather than enforcement.
 
-Git provides excellent version control but has limited understanding of repository governance.
+Git provides excellent version control.
 
-For example, Git can protect:
+Git understands:
 
-- branches
-- tags
-- merges
+```text
+Commits
+Branches
+Merges
+Tags
+History
+```
 
-But Git cannot naturally enforce policies such as:
+Git does not understand:
 
-> A finance branch may only modify files inside the finance domain.
+```text
+Ownership
+Governance
+Domains
+Handoffs
+Scopes
+Responsibilities
+```
 
-> User-service contributors may not modify billing-service code without an approved handoff.
-
-> A reflection may only contain changes within its domain and declared scopes.
-
-Singularity solves this by introducing a governance layer above Git.
-
----
-
-## Core Concepts
-
-| Concept | Role |
-| --- | --- |
-| Domain | Owns a set of repository paths and defines a governance boundary. |
-| Reflection | A logical branch for a specific body of work, linked to its parent context and domain. |
-| Scope | Describes an area of work within a domain, such as sign-in or token handling. |
-| Workspace context | Identifies the active logical branch and governs the files projected into the workspace. |
-| Workspace snapshot | Holds one recoverable state per logical branch for uncommitted work. |
-| Handoff | Routes work to the domain that owns it and tracks the request through review. |
-| Lineage | Records parent relationships between logical branches and reflections. |
+Singularity introduces these concepts as first-class citizens.
 
 ---
 
-## Virtual Repository Architecture
+# Core Philosophy
 
-Unlike traditional repositories, Singularity separates the developer workspace from the physical Git repository.
+Traditional Git workflows center around branches.
 
-Planned workspace layout:
+Singularity centers around ownership.
+
+Every repository is organized into:
+
+```text
+Domains
+    ↓
+Reflections
+    ↓
+Scopes
+    ↓
+Lineage
+    ↓
+Handoffs
+```
+
+The movement of work between ownership boundaries becomes explicit, governed, and auditable.
+
+---
+
+# Core Concepts
+
+| Concept            | Description                                                            |
+| ------------------ | ---------------------------------------------------------------------- |
+| Domain             | An ownership boundary responsible for a section of the repository.     |
+| Reflection         | A governed logical branch representing a specific body of work.        |
+| Scope              | Describes a specific focus area within a reflection.                   |
+| Lineage            | Parent-child relationships between reflections and ownership contexts. |
+| Handoff            | A governed ownership transition between domains.                       |
+| Workspace Context  | The active logical branch projected into the developer workspace.      |
+| Workspace Snapshot | A recoverable workspace state for uncommitted work.                    |
+
+---
+
+# Virtual Repository Architecture
+
+Unlike traditional repositories, Singularity separates:
+
+```text
+Developer Workspace
+```
+
+from:
+
+```text
+Managed Git Repository
+```
+
+Example:
 
 ```text
 project/
-├── finance/
 ├── users/
+├── finance/
 ├── billing/
+│
 └── .singularity/
-    ├── repo/
-    │   └── .git/
-    ├── policy.yaml
-    ├── domains.json
-    └── branch.db
+    ├── config/
+    │   └── repository.yaml
+    │
+    ├── repository.db
+    │
+    └── repo/
+        └── .git/
 ```
 
-The workspace contains the files developers edit.
+The visible workspace contains the files developers edit.
 
 The `.singularity` directory contains:
 
-- governance policies
-- domain definitions
-- branch mappings
-- repository metadata
-- one recoverable workspace snapshot per logical branch
+- governance configuration
+- ownership domains
+- reflections
+- lineage information
+- handoffs
+- governance events
+- workspace snapshots
+- managed branch mappings
 - the hidden Git repository
 
-Direct Git interaction is intentionally abstracted away to prevent governance bypass.
+Direct Git interaction is intentionally abstracted away.
 
 ---
 
-## Managed Physical Branches
+# Domains
 
-Managed Physical Branches are mandatory and always enabled.
-
-Developers work with **logical branches**:
-
-```text
-main
-finance
-users
-billing
-```
-
-Each logical branch maps to a physical branch in the hidden Git repository.
-Developers and governance policies refer to the logical branch. Singularity
-manages the underlying Git ref.
-
-This separation allows Singularity to:
-
-- enforce governance consistently
-- orchestrate cross-domain workflows
-- maintain branch metadata
-- support recovery operations
-- preserve branch topology history
-- evolve workflows without exposing complexity
-
-Contributors never interact directly with physical branches.
-
----
-
-## Domains
-
-Domains represent ownership boundaries within a repository.
-Every Singularity repository defines at least one domain during initialization.
+Domains are the primary ownership mechanism within Singularity.
 
 Example:
 
 ```yaml
 domains:
-  finance:
-    paths:
-      - finance/**
-
   users:
     paths:
       - users/**
+
+  finance:
+    paths:
+      - finance/**
 
   billing:
     paths:
@@ -141,204 +179,362 @@ domains:
 Domains define:
 
 - ownership
-- allowed file locations
 - governance boundaries
 - handoff destinations
+- consolidation policies
+- dependency rules
+
+A repository must define at least one domain.
 
 ---
 
-## Branch Governance
+# Reflections
 
-Logical branches are bound to one or more domains.
+Reflections represent work being performed within a domain.
+
+A reflection is a governed logical branch.
+
+Example:
+
+```bash
+singularity reflect \
+    --name user-signin \
+    --scope signin \
+    --scope jwt
+```
+
+Result:
+
+```text
+main
+ └── users
+      └── user-signin
+```
+
+The reflection inherits ownership from its parent context.
+
+Scopes describe the purpose of the work.
+
+---
+
+# Scopes
+
+Scopes describe what a reflection is intended to accomplish.
 
 Example:
 
 ```text
-finance
-    └── finance/**
+signin
+jwt
+profile
+```
+
+Domains define ownership.
+
+Scopes define intent.
+
+Example:
+
+```text
+Domain:
+    users
+
+Scopes:
+    signin
+    jwt
+```
+
+Governance policies may use scopes to validate work against its intended purpose.
+
+---
+
+# Lineage
+
+Every reflection records its ancestry.
+
+Example:
+
+```text
+main
+ └── users
+      └── user-signin
+```
+
+Lineage enables:
+
+- traceability
+- ownership tracking
+- governance enforcement
+- auditability
+
+Governance decisions are based on lineage relationships rather than branch names.
+
+---
+
+# Managed Physical Branches
+
+Managed Physical Branches are mandatory.
+
+Developers work with:
+
+```text
+Logical Branches
+```
+
+Singularity manages:
+
+```text
+Physical Git Branches
+```
+
+internally.
+
+This separation allows the governance engine to:
+
+- maintain lineage
+- enforce ownership
+- orchestrate handoffs
+- evolve workflows
+- preserve repository integrity
+
+without exposing implementation details to developers.
+
+---
+
+# Ownership Enforcement
+
+Every logical branch operates within ownership boundaries.
+
+Example:
+
+```text
+users
+```
+
+may modify:
+
+```text
+users/**
 ```
 
 Allowed:
 
 ```text
-finance/payroll.ts
-finance/tax.ts
+users/login.go
+users/jwt.go
 ```
 
 Rejected:
 
 ```text
-users/profile.ts
-billing/invoice.ts
+finance/payroll.go
+billing/invoice.go
 ```
 
-Every commit is validated against repository policy before entering the managed Git context.
-
-### Scope-based reflection
-
-The planned `reflect` command creates a logical branch from the current logical
-branch and records its lineage and scopes in the governance registry.
-
-```bash
-singularity reflect --name user-signin --scope signin --scope jwt
-```
-
-From the `users` branch, this would create `user-signin` with `users` as its
-parent and `signin` and `jwt` as its scopes. The `users` domain defines
-ownership, the scopes describe the work, and Singularity creates the managed
-physical branch internally. Governance uses the recorded lineage, ownership,
-policies, and scopes.
+Violations trigger governance actions instead of silently entering repository history.
 
 ---
 
-## Cross-Domain Handoffs
+# Cross-Domain Handoffs
 
-Many changes naturally cross organizational boundaries.
+Many changes naturally cross ownership boundaries.
 
-Instead of allowing unrestricted modification of another domain, contributors initiate handoffs.
+Instead of directly modifying another domain, contributors initiate a handoff.
 
 Example:
 
 ```bash
-singularity handoff users
+singularity handoff finance
 ```
 
-In the planned workflow, this sends a handoff request to the `users` domain and
-records a governance event.
+Workflow:
 
 ```text
-finance
-    │
-    ▼
-Handoff request
-    │
-    ▼
 users
+    ↓
+Handoff Request
+    ↓
+finance
 ```
 
-Organizations may configure:
+Handoffs may be:
 
-- approval requirements
-- ownership workflows
-- handoff expiration policies
-- merge requirements
-- audit requirements
+```text
+Pending
+Approved
+Rejected
+Expired
+Completed
+```
 
-Every handoff becomes a traceable governance event.
+depending on repository policy.
 
----
-
-## Synchronization Model
-
-Singularity intentionally avoids permanent background daemons.
-
-The active workspace context determines which logical branch is projected into
-the visible workspace and which governance policies apply to changes there.
-Synchronization occurs on demand. The active managed Git commit is the
-baseline for comparing the visible files with the managed repository.
-
-In the planned workflow, `singularity status` reports changes in the current
-context. `singularity commit` validates the changes against governance policy,
-synchronizes approved changes into the managed repository, and records them in Git.
-
-### Workspace Recovery
-
-The planned snapshot workflow preserves uncommitted work across logical branch
-switches. Each logical branch can have one recoverable workspace snapshot.
-Saving again replaces that branch's previous snapshot. Git owns version history,
-Singularity owns governance, and workspace snapshots hold uncommitted work for
-recovery.
-
-When you run `singularity checkout finance` from `users`, Singularity saves the
-uncommitted `users` workspace before switching contexts and loading `finance`.
-When you return to `users`, Singularity offers to restore its saved workspace
-against the current branch state. If the branch has advanced and conflicts
-arise, Singularity keeps the snapshot and asks you to resolve them in the
-workspace. Restoring leaves the Git branch and its lineage intact.
-
-The command interface for manually saving, restoring, or clearing snapshots is
-still being designed.
+Every handoff generates a governance event.
 
 ---
 
-## Auditability
+# Workspace Contexts
 
-Every governance action is recorded.
+The active workspace is controlled by a logical branch context.
 
-Examples include:
-
-- branch creation
-- branch mapping changes
-- domain creation
-- domain updates
-- policy changes
-- handoff initiation
-- handoff approval
-- merges
-- recovery actions
-
-This creates a complete governance history independent of individual Git commits.
-
----
-
-## Example Workflow
-
-Initialize a repository:
+Example:
 
 ```bash
-singularity init
+singularity checkout users
 ```
 
-Use `singularity init --advanced` to configure additional protected branches,
-domain merge rules, and handoff settings. See the
-[initialization guide](docs/initialise%20a%20signularity%20projecet.md) for both setup flows.
+The users context becomes active.
 
-The rest of this example shows the planned workflow. Switch to the `finance`
-workspace context:
+When switching contexts:
 
 ```bash
 singularity checkout finance
 ```
 
-View repository status:
+Singularity updates:
+
+- active domain
+- active reflection
+- active lineage context
+- workspace projection
+
+The workspace becomes an extension of governance state rather than a direct Git working tree.
+
+---
+
+# Workspace Snapshots
+
+Workspace snapshots preserve uncommitted work.
+
+Each logical branch may maintain:
+
+```text
+One Recoverable Workspace State
+```
+
+Snapshots are not version history.
+
+Snapshots are not commits.
+
+Snapshots are not alternative branches.
+
+Git remains responsible for history.
+
+Snapshots exist solely to recover uncommitted work during context changes.
+
+Example:
+
+```bash
+singularity checkout finance
+```
+
+If uncommitted work exists:
+
+```text
+Current Workspace State
+        ↓
+Saved As Snapshot
+        ↓
+Finance Workspace Loaded
+```
+
+Returning later allows the workspace state to be restored.
+
+Saving a new snapshot replaces the previous snapshot for that logical branch.
+
+---
+
+# Governance Events
+
+Every governance action is recorded.
+
+Examples:
+
+```text
+Domain Created
+Reflection Created
+Scope Added
+Handoff Requested
+Handoff Approved
+Policy Updated
+Workspace Restored
+```
+
+Governance events provide the foundation for:
+
+- auditing
+- traceability
+- reporting
+- repository health
+
+Git records source history.
+
+Singularity records governance history.
+
+---
+
+# Synchronization Model
+
+Singularity does not run permanent background services.
+
+Synchronization occurs on demand.
+
+Commands such as:
 
 ```bash
 singularity status
-```
-
-Commit validated changes:
-
-```bash
 singularity commit
 ```
 
-Initiate a cross-domain workflow:
+compare the projected workspace against the managed repository and validate changes against governance policies.
 
-```bash
-singularity handoff users
-```
-
-View governance activity:
-
-```bash
-singularity audit
-```
+Only validated changes enter Git history.
 
 ---
 
-## Design Goals
+# Auditability
 
-- Enforce repository boundaries technically rather than socially.
-- Prevent unauthorized cross-domain modifications.
-- Make ownership explicit and enforceable.
-- Provide traceable collaboration workflows.
-- Scale repository governance without increasing complexity.
-- Preserve Git's strengths while adding governance abstractions.
+Every ownership transition is traceable.
+
+Every reflection has lineage.
+
+Every handoff records responsibility transfer.
+
+Every policy change is preserved.
+
+This creates a complete governance history independent of commit history.
 
 ---
 
-## Vision
+# Design Goals
 
-Git provides repository history. Singularity aims to make ownership explicit
-across domains, preserve the lineage of scoped work, and make cross-domain
-changes traceable through handoffs and governance events.
+- Make ownership explicit.
+- Enforce repository boundaries technically.
+- Preserve traceable lineage.
+- Govern ownership transitions.
+- Eliminate reliance on naming conventions.
+- Provide auditable collaboration between domains.
+- Preserve Git as the source of version history.
+- Keep governance separate from version control.
+
+---
+
+# Vision
+
+Most development tools govern code changes.
+
+Singularity governs ownership transitions.
+
+Git tracks:
+
+```text
+History
+```
+
+Singularity tracks:
+
+```text
+Responsibility
+```
+
+The long-term goal is to make ownership, lineage, governance, and cross-domain collaboration explicit, enforceable, and auditable while continuing to use Git as the underlying storage engine.

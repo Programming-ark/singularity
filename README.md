@@ -73,8 +73,7 @@ project/
     │   └── .git/
     ├── policy.yaml
     ├── domains.json
-    ├── branch.db
-    └── snapshot.db
+    └── branch.db
 ```
 
 The workspace contains the files developers edit.

@@ -85,7 +85,7 @@ The `.singularity` directory contains:
 - domain definitions
 - branch mappings
 - repository metadata
-- workspace snapshots
+- one recoverable workspace snapshot per logical branch
 - the hidden Git repository
 
 Direct Git interaction is intentionally abstracted away to prevent governance bypass.
@@ -248,7 +248,8 @@ Every handoff becomes a traceable governance event.
 
 Singularity intentionally avoids permanent background daemons.
 
-Repository synchronization occurs on demand.
+Repository synchronization occurs on demand. The active managed Git commit is
+the baseline for comparing the visible workspace with the managed repository.
 
 When commands such as:
 
@@ -264,9 +265,27 @@ are executed, Singularity:
 3. Validates governance policies.
 4. Synchronizes approved changes into the hidden Git repository.
 5. Executes the required Git operations.
-6. Updates workspace snapshots.
 
 This approach minimizes overhead while maintaining strict governance.
+
+### Workspace Recovery
+
+The planned snapshot workflow preserves uncommitted work across logical branch
+switches. Each logical branch can have one recoverable workspace snapshot.
+Saving again replaces that branch's previous snapshot. Git owns version history,
+Singularity owns governance, and workspace snapshots hold uncommitted work for
+recovery.
+
+When you run `singularity checkout finance` from `users`, Singularity saves the
+uncommitted `users` workspace before switching contexts and loading `finance`.
+When you return to `users`, Singularity offers to restore its saved workspace
+against the current branch state. If the branch has advanced and conflicts
+arise, Singularity keeps the snapshot and asks you to resolve them in the
+workspace. Restoring leaves the Git branch and its lineage intact.
+
+The planned commands are `singularity snapshot save`,
+`singularity snapshot restore`, and `singularity snapshot clear`. Each acts on
+the active logical branch's single recovery state.
 
 ---
 

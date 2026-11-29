@@ -16,9 +16,11 @@ with `--priority low|normal|high|critical`. The current CLI accepts repeatable
 `--scope` values as descriptive tags.
 
 Run `context` with a name or ID to select the active reflection, or without an
-argument to display it. The selection persists in the managed Git repository
-and applies to subsequent commands. This command changes the logical context
-only. Workspace projection and snapshot restoration are planned.
+argument to display it. Selecting a reflection switches the workspace and
+saves and restores snapshots just like `singularity checkout <context>`.
+The selection persists in the managed Git repository and applies to subsequent
+commands. Use `reflection show --snapshot <name-or-id>` to check whether a
+saved workspace is available.
 
 ## Discover and inspect
 

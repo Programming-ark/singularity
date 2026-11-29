@@ -291,17 +291,15 @@ This approach minimizes overhead while maintaining strict governance.
 
 ### Recover uncommitted work after switching branches
 
-In the planned checkout workflow, switching from `users` to `finance` first
+When you run `singularity checkout finance` from `users`, Singularity first
 saves the uncommitted changes in `users`. A successful save replaces that
 branch's previous snapshot. Checkout then switches the logical context and
 loads the target branch's workspace.
 
-When you check out `users` again, Singularity offers to restore its saved state.
-Declining leaves the snapshot available for manual restoration. Restoration
-applies the saved changes against the current branch state. If new commits,
-consolidation, or handoffs cause conflicts, Singularity preserves the snapshot
-while you resolve the conflicts in the workspace. Git retains the commit
-history and branch lineage.
+When you check out `users` again, Singularity automatically restores its saved
+state if the branch still has the snapshot's base tree. If new commits,
+consolidation, or handoffs changed that tree, checkout stops and preserves the
+snapshot and current context. Git retains the commit history and branch lineage.
 
 The planned snapshot commands operate on the active logical branch:
 

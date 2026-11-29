@@ -117,6 +117,17 @@ singularity switch
 singularity root
 ```
 
+### Workspace Recovery
+
+Each logical branch can hold one recoverable snapshot of uncommitted work.
+Saving again replaces that branch's previous snapshot.
+
+```bash
+singularity snapshot save
+singularity snapshot restore
+singularity snapshot clear
+```
+
 ---
 
 ## Reflection

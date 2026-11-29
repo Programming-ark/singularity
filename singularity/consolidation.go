@@ -19,11 +19,22 @@ type ConsolidationResult struct {
 	Handoffs []Handoff
 	Blocked  bool
 	Rejected bool
+	Partial  bool
 }
 
+type HandoffMode string
+
+const (
+	HandoffWait  HandoffMode = "wait"
+	HandoffSplit HandoffMode = "split"
+)
+
 // Consolidate applies committed work from the active reflection to its parent.
-func (r *Reflections) Consolidate() (ConsolidationResult, error) {
+func (r *Reflections) Consolidate(mode HandoffMode) (ConsolidationResult, error) {
 	var result ConsolidationResult
+	if mode != HandoffWait && mode != HandoffSplit {
+		return result, fmt.Errorf("invalid handoff mode %q; expected wait or split", mode)
+	}
 	err := r.update(func(records map[string]Reflection) error {
 		name, err := r.activeContext(records)
 		if err != nil {
@@ -71,12 +82,32 @@ func (r *Reflections) Consolidate() (ConsolidationResult, error) {
 		if alreadyApplied {
 			return nil
 		}
-		transfers, err := r.verifyConsolidation(tip, target, source.Domain)
+		checkpoint, err := r.loadSplitCheckpoint(source, targetRef)
+		if err != nil {
+			return err
+		}
+		base := target
+		if checkpoint != nil {
+			sourceBase := checkpoint.base
+			if checkpoint.complete {
+				sourceBase = checkpoint.tip
+				if tip.Hash == sourceBase {
+					return nil
+				}
+			} else {
+				result.Partial = true
+			}
+			base, err = r.repo.CommitObject(sourceBase)
+			if err != nil {
+				return err
+			}
+		}
+		transfers, err := r.verifyConsolidation(tip, base, source.Domain)
 		if err != nil {
 			return err
 		}
 		if len(transfers) > 0 {
-			result.Handoffs, err = r.registerHandoffs(source, target.Hash, tip.Hash, transfers)
+			result.Handoffs, err = r.registerHandoffs(source, base.Hash, tip.Hash, transfers)
 			if err != nil {
 				return err
 			}
@@ -85,9 +116,17 @@ func (r *Reflections) Consolidate() (ConsolidationResult, error) {
 					handoff.Decision == nil || handoff.Decision.Outcome != "approved" || strings.TrimSpace(handoff.Decision.Reason) == ""
 				result.Rejected = result.Rejected || (handoff.Decision != nil && handoff.Decision.Outcome == "rejected")
 			}
-			if result.Blocked {
-				return nil
+		}
+		if result.Blocked {
+			if mode == HandoffSplit {
+				result.Changed, err = r.applySplit(source, targetRef, target, base, tip, checkpoint, transfers, false)
+				result.Partial = result.Partial || result.Changed
 			}
+			return err
+		}
+		if checkpoint != nil {
+			result.Changed, err = r.applySplit(source, targetRef, target, base, tip, checkpoint, nil, true)
+			return err
 		}
 		next := plumbing.NewHashReference(targetRef.Name(), sourceRef.Hash())
 		if err := r.repo.Storer.CheckAndSetReference(next, targetRef); err != nil {

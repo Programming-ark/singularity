@@ -367,11 +367,17 @@ through the reflection's linear commit history. It leaves the active context in
 place. When the parent has diverged or the reflection contains a merge in the
 history being applied, consolidation stops and leaves both branch tips intact.
 
-If the cross-domain strategy is **Handoff**, changes owned by another domain
-register a pending handoff to that domain and block the entire consolidation.
-Inspect the records with `singularity reflection show --handoffs <name-or-id>`.
-Once every handoff for the commit range is approved, rerun consolidation to
-apply all changes in one update. A rejection leaves the parent unchanged.
+If the cross-domain strategy is **Handoff**, choose how to apply the work:
+
+- `singularity reflection consolidate --handoff-mode wait` holds the entire
+  range until every handoff is approved. This is the default.
+- `singularity reflection consolidate --handoff-mode split` applies in-domain
+  changes immediately and proposes handoffs for the remaining changes.
+
+Inspect proposals with `singularity reflection show --handoffs <name-or-id>`.
+After approval, rerun consolidation to apply the held changes. A rejection
+leaves the held changes out of the parent. In split mode, in-domain work
+already applied stays in place.
 
 **A handoff routes work to the domain that owns it.** If `user-signin` needs
 a change under `finance/`, the `users` domain sends a handoff request to

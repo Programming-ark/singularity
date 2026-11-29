@@ -1,21 +1,23 @@
 # Handoff commands
 
-Run these commands from the initialized workspace root. Consolidation can
-create handoffs automatically under the **Handoff** policy. To request one
-explicitly, select the source reflection and name the destination domain.
+Run these commands from the initialized workspace root. Under the **Handoff**
+policy, consolidation proposes a pending handoff for each destination domain
+that owns part of the reflection's committed work.
 
 ```bash
 singularity reflection context auth
-singularity handoff create --reason "Finance review" finance
+singularity reflection consolidate
 singularity handoff list --target finance --status pending
+singularity handoff reason <id> "Finance review"
 singularity handoff show <id>
 ```
 
-Creation requires committed changes owned by the target domain. Repeating a
-request for the same source commit range and destination returns the existing
-handoff. Both `list` and `show` support `--output table|json|yaml`. List also
-accepts `--source` to filter by source domain.
-
+Use `reason` to attach or revise the explanation on an existing handoff.
+Consolidation controls the source, target, commits, and affected paths.
+Repeating consolidation for the same commit range and destination reuses
+the existing handoff. Both `list` and `show` support
+`--output table|json|yaml`. List also accepts `--source` to filter by source
+domain.
 ## Review and close
 
 ```bash

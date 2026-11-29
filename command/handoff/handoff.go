@@ -13,14 +13,14 @@ import (
 
 func Run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintln(out, "Usage: singularity handoff <create|show|list|approve|reject|cancel|archive>")
+		_, err := fmt.Fprintln(out, "Usage: singularity handoff <reason|show|list|approve|reject|cancel|archive>")
 		return err
 	}
 
 	command, remaining := args[0], args[1:]
 	switch command {
-	case "create":
-		return create(remaining, out)
+	case "reason":
+		return reason(remaining, out)
 	case "show":
 		return show(remaining, out)
 	case "list":

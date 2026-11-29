@@ -21,10 +21,6 @@ type ConsolidationResult struct {
 
 // Consolidate applies committed work from the active reflection to its parent.
 func (r *Reflections) Consolidate() (ConsolidationResult, error) {
-	return r.reviewReflection("", "")
-}
-
-func (r *Reflections) reviewReflection(handoffTarget, reason string) (ConsolidationResult, error) {
 	var result ConsolidationResult
 	err := r.update(func(records map[string]Reflection) error {
 		name, err := r.activeContext(records)
@@ -71,24 +67,14 @@ func (r *Reflections) reviewReflection(handoffTarget, reason string) (Consolidat
 			return err
 		}
 		if alreadyApplied {
-			if handoffTarget != "" {
-				return fmt.Errorf("reflection %q has no work to hand off", source.Name)
-			}
 			return nil
 		}
 		transfers, err := r.verifyConsolidation(tip, target, source.Domain)
 		if err != nil {
 			return err
 		}
-		if handoffTarget != "" {
-			paths, ok := transfers[handoffTarget]
-			if !ok {
-				return fmt.Errorf("reflection %q has no changes owned by domain %q", source.Name, handoffTarget)
-			}
-			transfers = map[string]map[string]struct{}{handoffTarget: paths}
-		}
 		if len(transfers) > 0 {
-			result.Handoffs, err = r.registerHandoffs(source, target.Hash, tip.Hash, transfers, reason)
+			result.Handoffs, err = r.registerHandoffs(source, target.Hash, tip.Hash, transfers)
 			return err
 		}
 		next := plumbing.NewHashReference(targetRef.Name(), sourceRef.Hash())

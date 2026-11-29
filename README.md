@@ -378,13 +378,14 @@ a change under `finance/`, the `users` domain sends a handoff request to
 
 Many changes naturally cross ownership boundaries.
 
-Instead of directly modifying another domain, contributors initiate a handoff.
+Consolidation proposes a handoff when committed changes belong to another domain and repository policy allows handoffs.
 
 Example:
 
 ```bash
-singularity handoff create --reason "Finance review" finance
+singularity reflection consolidate
 singularity handoff list --target finance --status pending
+singularity handoff reason <id> "Finance review"
 ```
 
 Workflow:

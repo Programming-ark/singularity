@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -102,12 +103,9 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 		t.Fatalf("unexpected repeat result: %v, %s", err, out.String())
 	}
 	crossDomainCommit := commit("finance/ledger.go")
-	out.Reset()
-	if err := handoff.Run([]string{"create", "--reason", "Finance review", "finance"}, &out); err != nil ||
-		!strings.Contains(out.String(), "Finance review") {
-		t.Fatalf("unexpected explicit handoff: %v, %s", err, out.String())
+	if err := handoff.Run([]string{"create", "finance"}, io.Discard); err == nil {
+		t.Fatal("expected manual creation to be rejected")
 	}
-	assertTarget(allowed)
 	for range 2 {
 		out.Reset()
 		if err := reflection.Run([]string{"consolidate"}, &out); err == nil || !strings.Contains(out.String(), "users → finance") {
@@ -143,6 +141,19 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	}
 	if got := runHandoff("list", "--target", "finance", "--status", "pending"); !strings.Contains(got, id) {
 		t.Fatalf("missing handoff in list: %s", got)
+	}
+	if err := handoff.Run([]string{"reason", id, "   "}, io.Discard); err == nil {
+		t.Fatal("expected blank reason to be rejected")
+	}
+	runHandoff("reason", id, " Finance review ")
+	var annotated singularity.Handoff
+	if err := json.Unmarshal([]byte(runHandoff("show", "--output", "json", id)), &annotated); err != nil {
+		t.Fatal(err)
+	}
+	want := details.Handoffs[0]
+	want.Reason = "Finance review"
+	if !reflect.DeepEqual(annotated, want) {
+		t.Fatalf("attaching a reason should preserve other metadata: got %+v, want %+v", annotated, want)
 	}
 	runHandoff("approve", "--reason", "Reviewed", id)
 	assertTarget(allowed)

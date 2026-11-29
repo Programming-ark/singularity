@@ -19,6 +19,8 @@ func run(args []string, out io.Writer) error {
 	switch args[0] {
 	case "init":
 		return command.Initialize(args[1:], out)
+	case "checkout":
+		return command.Checkout(args[1:], out)
 	case "reflection":
 		return reflection.Run(args[1:], out)
 	case "handoff":

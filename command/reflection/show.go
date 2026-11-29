@@ -43,7 +43,14 @@ func show(args []string, out io.Writer) error {
 			result.Lineage = describeLineage(record, records)
 		}
 		if *snapshot {
-			result.Snapshot = "Unavailable"
+			available, err := repo.HasSnapshot(record)
+			if err != nil {
+				return err
+			}
+			result.Snapshot = "None"
+			if available {
+				result.Snapshot = "Available"
+			}
 		}
 		if *handoffs {
 			records, err := repo.Handoffs(record.ID)

@@ -216,11 +216,24 @@ func (r *Reflections) Delete(identifier, reason string, force bool) error {
 		if err != nil {
 			return err
 		}
+		savedRef := snapshotRef(ref, target.ID)
+		snapshot, err := r.repo.Reference(savedRef, false)
+		if err != nil && !errors.Is(err, plumbing.ErrReferenceNotFound) {
+			return err
+		}
 		if err := r.repo.Storer.RemoveReference(ref); err != nil {
 			return err
 		}
+		if snapshot != nil {
+			if err := r.repo.Storer.RemoveReference(savedRef); err != nil {
+				return errors.Join(err, r.repo.Storer.SetReference(branch))
+			}
+		}
 		delete(records, name)
 		if err := r.write(records); err != nil {
+			if snapshot != nil {
+				err = errors.Join(err, r.repo.Storer.SetReference(snapshot))
+			}
 			return errors.Join(err, r.repo.Storer.SetReference(branch))
 		}
 		return nil

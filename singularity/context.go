@@ -1,36 +1,15 @@
 package singularity
 
-import (
-	"fmt"
-
-	"github.com/go-git/go-git/v5/plumbing"
-)
+import "fmt"
 
 // SelectReflection makes the named reflection the active managed context.
 func (r *Reflections) SelectReflection(identifier string) (Reflection, error) {
-	var selected Reflection
-	err := r.update(func(records map[string]Reflection) error {
-		record, err := findReflection(records, identifier)
-		if err != nil {
-			return err
-		}
-		if record.Status != reflectionActive {
-			return fmt.Errorf("reflection %q is %s", record.Name, record.Status)
-		}
-		tip, err := r.branchTip(record.Name)
-		if err != nil {
-			return err
-		}
-		if _, err := r.repo.CommitObject(tip.Hash()); err != nil {
-			return fmt.Errorf("resolve reflection commit: %w", err)
-		}
-		if err := r.repo.Storer.SetReference(plumbing.NewSymbolicReference(plumbing.HEAD, tip.Name())); err != nil {
-			return fmt.Errorf("select reflection %q: %w", record.Name, err)
-		}
-		selected = record
-		return nil
-	})
-	return selected, err
+	record, err := r.Show(identifier)
+	if err != nil {
+		return Reflection{}, err
+	}
+	_, err = r.Checkout(record.ID)
+	return record, err
 }
 
 // CurrentReflection resolves the active managed context to a reflection.

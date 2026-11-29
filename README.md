@@ -100,6 +100,8 @@ The movement of work between ownership boundaries becomes explicit, governed, an
 | Scope              | Describes a specific focus area within a reflection.                   |
 | Lineage            | Parent-child relationships between reflections and ownership contexts. |
 | Handoff            | A governed ownership transition between domains.                       |
+| Root Context       | A top-level ownership context with no parent, such as `main` or `production`. |
+| Migration          | A governed promotion between root contexts.                             |
 | Workspace Context  | The active logical branch projected into the developer workspace.      |
 | Workspace Snapshot | A recoverable workspace state for uncommitted work.                    |
 
@@ -370,6 +372,39 @@ Completed
 depending on repository policy.
 
 Every handoff generates a governance event.
+
+---
+
+# Migrations
+
+A migration promotes governed work between root contexts, such as `main` and
+`production`. Migrations are part of the planned governance model.
+
+| Transition | Where work moves |
+| --- | --- |
+| Consolidation | From a reflection into its parent context. |
+| Handoff | Between ownership domains. |
+| Migration | From one root context into another. |
+
+A migration record identifies its source, destination, creator, and status.
+It retains verification results and governance decisions for audit.
+
+## Migration Verification
+
+Verification evaluates ownership, lineage, domain approvals, dependency rules,
+quality evidence, and repository policy. Every required check must pass before
+the migration is eligible for approval. CI systems run tests and scans and
+produce evidence. Singularity evaluates that evidence to decide whether the
+promotion may proceed.
+
+| Status | Question it answers | What happens next |
+| --- | --- | --- |
+| **Blocked** | Are the prerequisites satisfied right now? | A required check failed or its evidence is missing. Address the issue and verify the same migration again. |
+| **Rejected** | Has an authorized reviewer decided to decline the promotion? | The decision closes the request and is recorded for audit. A later attempt requires a new migration. |
+
+For example, a missing security scan leaves a migration **Blocked**. Once the
+scan result is available, the same request can be verified again. An authorized
+reviewer can **Reject** a promotion even when all required checks have passed.
 
 ---
 

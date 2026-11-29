@@ -32,7 +32,7 @@ func TestConsolidationRequiresAllHandoffApprovals(t *testing.T) {
 				RootBranch: "main",
 				Domains: map[string]singularity.DomainPolicy{
 					"users":   {Paths: []string{"users/**"}},
-					"finance": {Paths: []string{"finance/**"}},
+					"finance": {Paths: []string{"finance/**"}, HandoffResolutionContext: "main"},
 					"billing": {Paths: []string{"billing/**"}},
 				},
 			}
@@ -106,14 +106,32 @@ func TestConsolidationRequiresAllHandoffApprovals(t *testing.T) {
 			if len(handoffs) != 2 {
 				t.Fatalf("expected two handoff requests, got %v", handoffs)
 			}
+			for _, request := range handoffs {
+				want := request.TargetDomain
+				if want == "finance" {
+					want = "main"
+				}
+				if request.ResolutionContext != want {
+					t.Fatalf("handoff for %s has context %q, want %q", request.TargetDomain, request.ResolutionContext, want)
+				}
+			}
+			if err := handoff.Run([]string{"approve", handoffs[0].ID, "--reason", "Ownership review passed"}, io.Discard); err == nil || !strings.Contains(err.Error(), "must be decided in context") {
+				t.Fatalf("expected decision from source context to fail, got %v", err)
+			}
+			run(command.Checkout, handoffs[0].ResolutionContext)
 			run(handoff.Run, "approve", handoffs[0].ID, "--reason", "Ownership review passed")
+			run(command.Checkout, "auth")
 			assertWithheld("blocked")
 			if tc.reject {
+				run(command.Checkout, handoffs[1].ResolutionContext)
 				run(handoff.Run, "reject", handoffs[1].ID, "--reason", "Changes need another review")
+				run(command.Checkout, "auth")
 				assertWithheld("rejected")
 				return
 			}
+			run(command.Checkout, handoffs[1].ResolutionContext)
 			run(handoff.Run, "approve", handoffs[1].ID, "--reason", "Ownership review passed")
+			run(command.Checkout, "auth")
 			run(reflection.Run, consolidate...)
 			wantTree := gitOutput(t, repo, "rev-parse", source+"^{tree}")
 			if got := gitOutput(t, repo, "rev-parse", parent.String()+"^{tree}"); got != wantTree {

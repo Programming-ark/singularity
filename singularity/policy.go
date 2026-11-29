@@ -28,10 +28,11 @@ type RepositoryPolicy struct {
 }
 
 type DomainPolicy struct {
-	Paths                 []string `yaml:"paths"`
-	ConsolidationRequired bool     `yaml:"consolidation_required"`
-	DirectMerge           bool     `yaml:"direct_merge"`
-	TrustedDomains        []string `yaml:"trusted_domains,omitempty"`
+	Paths                    []string `yaml:"paths"`
+	ConsolidationRequired    bool     `yaml:"consolidation_required"`
+	DirectMerge              bool     `yaml:"direct_merge"`
+	TrustedDomains           []string `yaml:"trusted_domains,omitempty"`
+	HandoffResolutionContext string   `yaml:"handoff_resolution_context,omitempty"`
 }
 
 type HandoffPolicy struct {

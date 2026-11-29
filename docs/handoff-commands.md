@@ -20,8 +20,14 @@ the existing handoff. Both `list` and `show` support
 domain.
 ## Review and close
 
+You can list, inspect, and add review notes from any logical context. Check
+`handoff show <id>` for the **resolution context**, then switch to that exact
+logical branch to approve or reject. Its child reflections have their own
+contexts.
+
 ```bash
 singularity handoff review <id>
+singularity checkout finance
 singularity handoff approve <id> --reason "Ownership validation passed"
 singularity handoff reject <id> --reason "Outside the agreed work"
 singularity handoff cancel --reason "Superseded" <id>
@@ -40,4 +46,21 @@ their reasons are retained in the handoff history. Approval records a decision
 in the local registry. Once every required handoff is approved, rerun
 consolidation from the source reflection to apply the held changes. See the
 [reflection guide](reflection-commands.md#consolidate-and-route-cross-domain-work)
-for wait and split modes. Reviewer identity verification is planned.
+for wait and split modes.
+
+The resolution context defaults to the destination domain branch. A domain can
+delegate decisions to another managed logical branch using the following
+field in `.singularity/policy.yaml`:
+
+```yaml
+domains:
+  finance:
+    paths: [finance/**]
+    handoff_resolution_context: main
+```
+
+New proposals record that context when they are created. Older handoffs
+default to their destination domain. Older approvals that lack decision
+provenance need to be confirmed again in the resolution context before
+consolidation. New decisions record the local OS account, context commit, and
+policy file fingerprint. Reviewer role authorization is planned.

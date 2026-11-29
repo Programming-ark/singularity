@@ -21,13 +21,20 @@ domain.
 ## Review and close
 
 ```bash
-singularity handoff approve --reason "Reviewed by finance" <id>
-singularity handoff reject --reason "Outside the agreed work" <id>
+singularity handoff review <id>
+singularity handoff approve <id> --reason "Ownership validation passed"
+singularity handoff reject <id> --reason "Outside the agreed work"
 singularity handoff cancel --reason "Superseded" <id>
 singularity handoff archive <id>
 ```
 
-Approve or reject a pending handoff. Cancel a pending or approved handoff.
+Reviews are optional and recommended. `review` prompts for a reviewer name
+and notes, or accepts `--reviewer` and `--notes` for scripted use. Each review
+adds analysis without changing the handoff's status.
+
+Approve or reject a pending handoff with a non-empty reason. The decision
+and rationale are recorded separately from the initial handoff reason and
+the review notes. Cancel a pending or approved handoff.
 Archive a rejected, cancelled, or completed handoff. Changes in status and
 their reasons are retained in the handoff history. Approval records a
 decision in the local registry. Applying approved work and checking reviewer

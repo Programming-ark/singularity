@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/Programming-ark/singularity/singularity"
 	"go.yaml.in/yaml/v3"
@@ -13,7 +14,7 @@ import (
 
 func Run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintln(out, "Usage: singularity handoff <reason|show|list|approve|reject|cancel|archive>")
+		_, err := fmt.Fprintln(out, "Usage: singularity handoff <reason|show|list|review|approve|reject|cancel|archive>")
 		return err
 	}
 
@@ -25,17 +26,27 @@ func Run(args []string, out io.Writer) error {
 		return show(remaining, out)
 	case "list":
 		return list(remaining, out)
+	case "review":
+		return review(remaining, out)
 	case "approve":
-		return review(command, "Approved", remaining, out)
+		return changeStatus(command, "Approved", remaining, out)
 	case "reject":
-		return review(command, "Rejected", remaining, out)
+		return changeStatus(command, "Rejected", remaining, out)
 	case "cancel":
-		return review(command, "Cancelled", remaining, out)
+		return changeStatus(command, "Cancelled", remaining, out)
 	case "archive":
-		return review(command, "Archived", remaining, out)
+		return changeStatus(command, "Archived", remaining, out)
 	default:
 		return fmt.Errorf("unknown handoff subcommand %q", command)
 	}
+}
+
+func flagsAfterID(args []string) []string {
+	if len(args) > 1 && !strings.HasPrefix(args[0], "-") {
+		options := append([]string(nil), args[1:]...)
+		return append(options, "--", args[0])
+	}
+	return args
 }
 
 func flags(command, usage string, out io.Writer) *flag.FlagSet {

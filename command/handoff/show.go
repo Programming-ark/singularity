@@ -32,7 +32,18 @@ func document(out io.Writer, record singularity.Handoff) error {
 		{Title: "changed paths", Body: strings.Join(record.Paths, "\n")},
 	}
 	if record.Reason != "" {
-		sections = append(sections, terminal.Section{Title: "reason", Body: record.Reason})
+		sections = append(sections, terminal.Section{Title: "initial reason", Body: record.Reason})
+	}
+	if len(record.Reviews) > 0 {
+		var reviews []string
+		for _, review := range record.Reviews {
+			reviews = append(reviews, fmt.Sprintf("%s  %s\n%s", review.Reviewer, review.At.Format(time.RFC3339), review.Notes))
+		}
+		sections = append(sections, terminal.Section{Title: "reviews", Body: strings.Join(reviews, "\n\n")})
+	}
+	if record.Decision != nil {
+		sections = append(sections, terminal.Section{Title: "decision",
+			Body: fmt.Sprintf("%s  %s\n%s", record.Decision.Outcome, record.Decision.At.Format(time.RFC3339), record.Decision.Reason)})
 	}
 	if len(record.History) > 0 {
 		var history strings.Builder

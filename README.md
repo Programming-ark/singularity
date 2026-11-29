@@ -408,7 +408,8 @@ Cancelled
 Archived
 ```
 
-Review decisions are recorded in the handoff history. See the
+Optional reviews record analysis without changing status. Approval and
+rejection require a reason and record the outcome in the handoff history. See the
 [handoff command guide](docs/handoff-commands.md) for examples and lifecycle rules.
 
 ---

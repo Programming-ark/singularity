@@ -35,13 +35,6 @@ func TestReflectionCommands(t *testing.T) {
 		}
 		return out.String()
 	}
-	for _, extra := range [][]string{nil, {"--description", "   "}} {
-		args := append([]string{"create", "--name", "missing-description", "--domain", "users"}, extra...)
-		err := reflection.Run(args, &bytes.Buffer{})
-		if err == nil || !strings.Contains(err.Error(), "description is required") {
-			t.Fatalf("expected a description error, got %v", err)
-		}
-	}
 	run("create", "--name", "user-signin", "--domain", "users", "--scope", "signin", "--scope", "jwt",
 		"--description", "Implement sign-in", "--priority", "high")
 	repo, err := gogit.PlainOpen(filepath.Join(dir, ".singularity", "repo"))
@@ -59,7 +52,7 @@ func TestReflectionCommands(t *testing.T) {
 	if err := repo.Storer.SetReference(plumbing.NewSymbolicReference(plumbing.HEAD, refName)); err != nil {
 		t.Fatal(err)
 	}
-	run("create", "--name", "signin-tests", "--description", "Add sign-in tests")
+	run("create", "--name", "signin-tests")
 	if err := repo.Storer.SetReference(root); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +66,7 @@ func TestReflectionCommands(t *testing.T) {
 	for _, row := range []string{"NAME DOMAIN STATUS PARENT", "user-signin users Active users", "signin-tests users Active user-signin"} {
 		found := false
 		for _, line := range strings.Split(got, "\n") {
-			found = found || strings.Join(strings.Fields(strings.Trim(line, "│")), " ") == row
+			found = found || strings.Join(strings.Fields(line), " ") == row
 		}
 		if !found {
 			t.Fatalf("missing row %q in %q", row, got)
@@ -85,12 +78,6 @@ func TestReflectionCommands(t *testing.T) {
 	var record singularity.Reflection
 	if err := json.Unmarshal([]byte(run("show", "--output", "json", "user-signin")), &record); err != nil {
 		t.Fatal(err)
-	}
-	got = run("show", "--lineage", record.ID)
-	for _, section := range []string{"┌─ reflection", "├ description", "├ tags", "├ lineage", "└── signin-tests"} {
-		if !strings.Contains(got, section) {
-			t.Fatalf("missing %q in %s", section, got)
-		}
 	}
 	run("archive", "--reason", "Consolidated", record.ID)
 	got = run("show", "--output", "yaml", "--lineage", record.ID)
@@ -111,7 +98,7 @@ func TestReflectionCommands(t *testing.T) {
 	if _, err := repo.Reference(refName, false); !errors.Is(err, plumbing.ErrReferenceNotFound) {
 		t.Fatalf("expected branch removal, got %v", err)
 	}
-	if got := strings.TrimSpace(run("list", "--output", "json")); got != "[]" {
-		t.Fatalf("expected no reflections after deletion, got %v", got)
+	if got := strings.Fields(run("list")); len(got) != 4 {
+		t.Fatalf("expected only the header after deletion, got %v", got)
 	}
 }

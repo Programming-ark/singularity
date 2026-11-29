@@ -49,7 +49,8 @@ reports the handoff IDs and exits with a blocked result. The parent does not
 advance, including when the same range also contains in-domain work. Retrying
 the same commit range reuses the existing handoffs. Use `show --handoffs` to
 inspect them. A pending handoff records the source commits and affected paths
-for review. Approval and application workflows are planned.
+for review. See the [handoff command guide](handoff-commands.md) for review
+commands. Applying approved work is planned.
 
 The **Reject Merge** strategy rejects cross-domain changes without creating
 handoffs. A path with no owner or multiple owners blocks consolidation.

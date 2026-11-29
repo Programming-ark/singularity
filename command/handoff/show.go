@@ -1,0 +1,49 @@
+package handoff
+
+import (
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/Programming-ark/singularity/singularity"
+	"github.com/Programming-ark/singularity/terminal"
+)
+
+func show(args []string, out io.Writer) error {
+	options := flags("show", "[--output <format>] <id>", out)
+	format := outputFlag(options)
+	return withRepository(options, args, 1, func(repo *singularity.Reflections) error {
+		record, err := repo.ShowHandoff(options.Arg(0))
+		if err != nil {
+			return err
+		}
+		if *format != "table" {
+			return writeOutput(out, *format, record)
+		}
+		return document(out, record)
+	})
+}
+
+func document(out io.Writer, record singularity.Handoff) error {
+	sections := []terminal.Section{
+		{Body: fmt.Sprintf("ID             %s\nSource         %s (%s)\nTarget domain  %s\nStatus         %s\nCreated        %s",
+			record.ID, record.Source, record.SourceDomain, record.TargetDomain, record.Status, record.CreatedAt.Format(time.RFC3339))},
+		{Title: "changed paths", Body: strings.Join(record.Paths, "\n")},
+	}
+	if record.Reason != "" {
+		sections = append(sections, terminal.Section{Title: "reason", Body: record.Reason})
+	}
+	if len(record.History) > 0 {
+		var history strings.Builder
+		for _, event := range record.History {
+			fmt.Fprintf(&history, "%s  %s", event.At.Format(time.RFC3339), event.Status)
+			if event.Reason != "" {
+				fmt.Fprintf(&history, "  %s", event.Reason)
+			}
+			history.WriteByte('\n')
+		}
+		sections = append(sections, terminal.Section{Title: "history", Body: strings.TrimSuffix(history.String(), "\n")})
+	}
+	return terminal.Document(out, "handoff", sections...)
+}

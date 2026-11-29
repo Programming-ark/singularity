@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Programming-ark/singularity/command/handoff"
 	"github.com/Programming-ark/singularity/command/reflection"
 	virtualgit "github.com/Programming-ark/singularity/git"
 	"github.com/Programming-ark/singularity/singularity"
@@ -101,6 +102,12 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 		t.Fatalf("unexpected repeat result: %v, %s", err, out.String())
 	}
 	crossDomainCommit := commit("finance/ledger.go")
+	out.Reset()
+	if err := handoff.Run([]string{"create", "--reason", "Finance review", "finance"}, &out); err != nil ||
+		!strings.Contains(out.String(), "Finance review") {
+		t.Fatalf("unexpected explicit handoff: %v, %s", err, out.String())
+	}
+	assertTarget(allowed)
 	for range 2 {
 		out.Reset()
 		if err := reflection.Run([]string{"consolidate"}, &out); err == nil || !strings.Contains(out.String(), "users → finance") {
@@ -124,5 +131,31 @@ func TestConsolidateCurrentReflection(t *testing.T) {
 	}
 	if err := reflection.Run([]string{"archive", "auth"}, io.Discard); err == nil || !strings.Contains(err.Error(), "pending handoff") {
 		t.Fatalf("expected pending handoff to prevent archive, got %v", err)
+	}
+	id := details.Handoffs[0].ID
+	runHandoff := func(args ...string) string {
+		t.Helper()
+		var result bytes.Buffer
+		if err := handoff.Run(args, &result); err != nil {
+			t.Fatal(err)
+		}
+		return result.String()
+	}
+	if got := runHandoff("list", "--target", "finance", "--status", "pending"); !strings.Contains(got, id) {
+		t.Fatalf("missing handoff in list: %s", got)
+	}
+	runHandoff("approve", "--reason", "Reviewed", id)
+	assertTarget(allowed)
+	if err := handoff.Run([]string{"reject", id}, io.Discard); err == nil {
+		t.Fatal("expected rejection of an approved handoff to fail")
+	}
+	runHandoff("cancel", id)
+	runHandoff("archive", id)
+	var archived singularity.Handoff
+	if err := json.Unmarshal([]byte(runHandoff("show", "--output", "json", id)), &archived); err != nil {
+		t.Fatal(err)
+	}
+	if archived.Status != "Archived" || len(archived.History) != 3 || archived.History[0].Reason != "Reviewed" {
+		t.Fatalf("unexpected handoff state: %+v", archived)
 	}
 }

@@ -383,7 +383,8 @@ Instead of directly modifying another domain, contributors initiate a handoff.
 Example:
 
 ```bash
-singularity handoff finance
+singularity handoff create --reason "Finance review" finance
+singularity handoff list --target finance --status pending
 ```
 
 Workflow:
@@ -402,13 +403,12 @@ Handoffs may be:
 Pending
 Approved
 Rejected
-Expired
-Completed
+Cancelled
+Archived
 ```
 
-depending on repository policy.
-
-Every handoff generates a governance event.
+Review decisions are recorded in the handoff history. See the
+[handoff command guide](docs/handoff-commands.md) for examples and lifecycle rules.
 
 ---
 

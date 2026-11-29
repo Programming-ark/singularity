@@ -14,7 +14,7 @@ import (
 
 func Run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintln(out, "Usage: singularity reflection <create|show|list|archive|delete>")
+		_, err := fmt.Fprintln(out, "Usage: singularity reflection <create|show|list|context|archive|delete|consolidate>")
 		return err
 	}
 	switch args[0] {
@@ -28,6 +28,10 @@ func Run(args []string, out io.Writer) error {
 		return archive(args[1:], out)
 	case "delete":
 		return deleteReflection(args[1:], out)
+	case "consolidate":
+		return consolidate(args[1:], out)
+	case "context":
+		return contextCommand(args[1:], out)
 	default:
 		return fmt.Errorf("unknown reflection subcommand %q", args[0])
 	}
@@ -50,7 +54,7 @@ func withRepository(options *flag.FlagSet, args []string, positionals int, run f
 		}
 		return err
 	}
-	if options.NArg() != positionals {
+	if positionals >= 0 && options.NArg() != positionals {
 		options.Usage()
 		return fmt.Errorf("expected %d positional arguments", positionals)
 	}

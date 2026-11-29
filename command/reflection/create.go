@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/Programming-ark/singularity/singularity"
+	"github.com/Programming-ark/singularity/terminal"
 )
 
 func create(args []string, out io.Writer) error {
-	options := flags("create", "--name <name> [options]", out)
+	options := flags("create", "--name <name> --description <description> [options]", out)
 	name := options.String("name", "", "reflection name")
 	domain := options.String("domain", "", "owning domain when the active context has no domain")
-	description := options.String("description", "", "summary of the work")
+	description := options.String("description", "", "required summary of the work")
 	priority := "normal"
 	options.Func("priority", "low, normal, high, or critical", func(value string) error {
 		if !slices.Contains([]string{"low", "normal", "high", "critical"}, value) {
@@ -37,7 +38,6 @@ func create(args []string, out io.Writer) error {
 		}); err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(out, "Created reflection %s\n", strings.TrimSpace(*name))
-		return err
+		return terminal.Document(out, "reflection created", terminal.Section{Body: "Name  " + strings.TrimSpace(*name)})
 	})
 }

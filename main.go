@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/Programming-ark/singularity/command"
+	"github.com/Programming-ark/singularity/command/handoff"
 	"github.com/Programming-ark/singularity/command/reflection"
 )
 
@@ -20,6 +21,8 @@ func run(args []string, out io.Writer) error {
 		return command.Initialize(args[1:], out)
 	case "reflection":
 		return reflection.Run(args[1:], out)
+	case "handoff":
+		return handoff.Run(args[1:], out)
 	default:
 		return fmt.Errorf("unknown command: %s", args[0])
 	}

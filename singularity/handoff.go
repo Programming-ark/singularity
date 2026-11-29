@@ -1,0 +1,201 @@
+package singularity
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/go-git/go-git/v5/plumbing"
+)
+
+type Handoff struct {
+	ID           string              `json:"id" yaml:"id"`
+	SourceID     string              `json:"source_id" yaml:"source_id"`
+	Source       string              `json:"source" yaml:"source"`
+	SourceDomain string              `json:"source_domain" yaml:"source_domain"`
+	TargetDomain string              `json:"target_domain" yaml:"target_domain"`
+	BaseCommit   string              `json:"base_commit" yaml:"base_commit"`
+	SourceCommit string              `json:"source_commit" yaml:"source_commit"`
+	Paths        []string            `json:"paths" yaml:"paths"`
+	Status       string              `json:"status" yaml:"status"`
+	CreatedAt    time.Time           `json:"created_at" yaml:"created_at"`
+	Reason       string              `json:"reason,omitempty" yaml:"reason,omitempty"`
+	History      []HandoffTransition `json:"history,omitempty" yaml:"history,omitempty"`
+}
+
+type HandoffTransition struct {
+	Status string    `json:"status" yaml:"status"`
+	Reason string    `json:"reason,omitempty" yaml:"reason,omitempty"`
+	At     time.Time `json:"at" yaml:"at"`
+}
+
+func (r *Reflections) CreateHandoff(target, reason string) (Handoff, error) {
+	target = strings.TrimSpace(target)
+	if _, ok := r.policy.Domains[target]; target == "" || !ok {
+		return Handoff{}, fmt.Errorf("unknown target domain %q", target)
+	}
+	result, err := r.reviewReflection(target, strings.TrimSpace(reason))
+	if err != nil {
+		return Handoff{}, err
+	}
+	return result.Handoffs[0], nil
+}
+
+func (r *Reflections) ListHandoffs() ([]Handoff, error) {
+	records, err := r.readHandoffs()
+	if err != nil {
+		return nil, err
+	}
+	result := make([]Handoff, 0, len(records))
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		result = append(result, records[id])
+	}
+	return result, nil
+}
+
+func (r *Reflections) ShowHandoff(id string) (Handoff, error) {
+	records, err := r.readHandoffs()
+	if err != nil {
+		return Handoff{}, err
+	}
+	return findHandoff(records, id)
+}
+
+func (r *Reflections) ReviewHandoff(id, status, reason string) (Handoff, error) {
+	var result Handoff
+	err := r.update(func(_ map[string]Reflection) error {
+		records, err := r.readHandoffs()
+		if err != nil {
+			return err
+		}
+		record, err := findHandoff(records, id)
+		if err != nil {
+			return err
+		}
+		allowed := false
+		switch status {
+		case "Approved", "Rejected":
+			allowed = record.Status == "Pending"
+		case "Cancelled":
+			allowed = record.Status == "Pending" || record.Status == "Approved"
+		case "Archived":
+			allowed = slices.Contains([]string{"Rejected", "Cancelled", "Completed"}, record.Status)
+		default:
+			return fmt.Errorf("unsupported handoff status %q", status)
+		}
+		if record.Status == status {
+			result = record
+			return nil
+		}
+		if !allowed {
+			return fmt.Errorf("cannot mark handoff %s as %s from %s", id, status, record.Status)
+		}
+		record.Status = status
+		record.History = append(record.History, HandoffTransition{
+			Status: status, Reason: strings.TrimSpace(reason), At: time.Now().UTC(),
+		})
+		records[id] = record
+		if err := writeRegistry(r.handoffPath(), records); err != nil {
+			return err
+		}
+		result = record
+		return nil
+	})
+	return result, err
+}
+
+func findHandoff(records map[string]Handoff, id string) (Handoff, error) {
+	if record, ok := records[id]; ok {
+		return record, nil
+	}
+	return Handoff{}, fmt.Errorf("handoff %q does not exist", id)
+}
+
+func (r *Reflections) handoffPath() string {
+	return filepath.Join(filepath.Dir(r.path), "handoffs.json")
+}
+
+func (r *Reflections) readHandoffs() (map[string]Handoff, error) {
+	records := make(map[string]Handoff)
+	data, err := os.ReadFile(r.handoffPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return records, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read handoff registry: %w", err)
+	}
+	if err := json.Unmarshal(data, &records); err != nil {
+		return nil, fmt.Errorf("decode handoff registry: %w", err)
+	}
+	if records == nil {
+		return nil, fmt.Errorf("invalid handoff registry: expected an object")
+	}
+	return records, nil
+}
+
+// Handoffs lists the handoffs registered for a reflection ID.
+func (r *Reflections) Handoffs(reflectionID string) ([]Handoff, error) {
+	records, err := r.readHandoffs()
+	if err != nil {
+		return nil, err
+	}
+	result := []Handoff{}
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		if records[id].SourceID == reflectionID {
+			result = append(result, records[id])
+		}
+	}
+	return result, nil
+}
+
+func (r *Reflections) checkPendingHandoffs(reflection Reflection) error {
+	records, err := r.Handoffs(reflection.ID)
+	if err != nil {
+		return err
+	}
+	for _, handoff := range records {
+		if handoff.Status == "Pending" || handoff.Status == "Approved" {
+			return fmt.Errorf("reflection %q has %s handoff %s", reflection.Name, strings.ToLower(handoff.Status), handoff.ID)
+		}
+	}
+	return nil
+}
+
+// registerHandoffs runs under the reflection registry lock.
+func (r *Reflections) registerHandoffs(source Reflection, base, tip plumbing.Hash, destinations map[string]map[string]struct{}, reason string) ([]Handoff, error) {
+	records, err := r.readHandoffs()
+	if err != nil {
+		return nil, err
+	}
+	result := make([]Handoff, 0, len(destinations))
+	changed := false
+	for _, domain := range slices.Sorted(maps.Keys(destinations)) {
+		key := fmt.Sprintf("%s\x00%s\x00%s\x00%s", source.ID, base, tip, domain)
+		digest := sha256.Sum256([]byte(key))
+		id := fmt.Sprintf("handoff-%x", digest[:12])
+		record, exists := records[id]
+		if !exists {
+			record = Handoff{
+				ID: id, SourceID: source.ID, Source: source.Name, SourceDomain: source.Domain,
+				TargetDomain: domain, BaseCommit: base.String(), SourceCommit: tip.String(),
+				Paths: slices.Sorted(maps.Keys(destinations[domain])), Status: "Pending", CreatedAt: time.Now().UTC(), Reason: reason,
+			}
+			records[id] = record
+			changed = true
+		}
+		result = append(result, record)
+	}
+	if changed {
+		if err := writeRegistry(r.handoffPath(), records); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}

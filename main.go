@@ -15,7 +15,7 @@ func run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		return terminal.Help(out, "singularity", "singularity <command>", terminal.Section{
 			Title: "commands",
-			Body:  "init        Configure repository governance\ncheckout    Switch logical context\ncommit      Record work in the active reflection\nreflection  Manage reflections\nhandoff     Inspect and review handoffs",
+			Body:  "init        Configure repository governance\ncheckout    Switch logical context\ncommit      Record work in the active reflection\nworkspace   Inspect and reset workspace files\nreflection  Manage reflections\nhandoff     Inspect and review handoffs",
 		})
 	}
 
@@ -26,6 +26,8 @@ func run(args []string, out io.Writer) error {
 		return command.Checkout(args[1:], out)
 	case "commit":
 		return command.Commit(args[1:], out)
+	case "workspace":
+		return command.Workspace(args[1:], out)
 	case "reflection":
 		return reflection.Run(args[1:], out)
 	case "handoff":

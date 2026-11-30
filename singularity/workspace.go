@@ -249,7 +249,7 @@ func (w workspaceGit) protectIgnoredFiles(destination string) error {
 	}
 	for name := range strings.SplitSeq(ignored, "\x00") {
 		if name != "" && target.collides(strings.TrimSuffix(name, "/")) {
-			return fmt.Errorf("checkout would overwrite ignored workspace path %q", name)
+			return fmt.Errorf("workspace update would overwrite ignored path %q", name)
 		}
 	}
 	return nil
@@ -340,7 +340,7 @@ func (w workspaceGit) restoreTree(ref, target string) (string, bool, error) {
 		return "", false, err
 	}
 	if base != target {
-		return "", false, fmt.Errorf("saved workspace is based on an older tree; checkout stopped and the snapshot was preserved")
+		return "", false, fmt.Errorf("saved workspace is based on an older tree; the snapshot was preserved")
 	}
 	tree, err := w.run("", "rev-parse", snapshot+":workspace")
 	return tree, true, err

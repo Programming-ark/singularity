@@ -303,12 +303,13 @@ state if the branch still has the snapshot's base tree. If new commits,
 consolidation, or handoffs changed that tree, checkout stops and preserves the
 snapshot and current context. Git retains the commit history and branch lineage.
 
-The planned snapshot commands operate on the active logical branch:
+Use `singularity workspace restore` to preview recovery and add `--apply` to
+restore the active reflection's saved workspace. See the
+[workspace command guide](workspace-commands.md) for details.
 
-| Command | Effect |
-| --- | --- |
+--- | --- |
 | `singularity snapshot save` | Replace the saved workspace state with the current uncommitted work. |
-| `singularity snapshot restore` | Apply the saved workspace state to the current workspace. |
+| `singularity workspace restore --apply` | Restore the active reflection's saved workspace. Available now. |
 | `singularity snapshot clear` | Remove the saved workspace state. |
 
 ---

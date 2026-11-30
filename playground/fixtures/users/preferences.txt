@@ -1,0 +1,2 @@
+Account preferences fixture
+Time zone: Africa/Johannesburg

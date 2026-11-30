@@ -240,6 +240,88 @@ class Lab:
         refs = self.git("for-each-ref", "--format=%(objecttype)", "refs/singularity/snapshots/")
         self.check("private snapshot object types", refs.splitlines(), ["tree", "tree"])
 
+    def workspace_reset(self):
+        login, profile, preferences = "users/login.txt", "users/profile.txt", "users/preferences.txt"
+        baseline = (FIXTURES / login).read_text(encoding="utf-8")
+        parent_file = (FIXTURES / preferences).read_text(encoding="utf-8")
+
+        def read(name):
+            return (self.workspace / name).read_text(encoding="utf-8")
+
+        def write(name, text):
+            path = self.workspace / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            self.trace(f"write {name}")
+
+        def remove(name):
+            (self.workspace / name).unlink()
+            self.trace(f"remove {name}")
+
+        def includes(description, output, *markers):
+            self.check(description, [marker for marker in markers if marker in output], list(markers))
+
+        self.reflection("user", "reset-baseline")
+        self.seed(login)
+        self.seed(profile)
+        self.sg("commit", "-m", "Seed tracked workspace files")
+        self.sg("reflection", "consolidate")
+        self.sg("checkout", "user")
+        self.sg("reflection", "create", "--name", "reset-draft", "--description", "Test workspace recovery")
+        self.reflection("user", "advance-parent")
+        self.seed(preferences)
+        self.sg("commit", "-m", "Add parent-only preferences")
+        self.sg("reflection", "consolidate")
+        self.sg("checkout", "reset-draft")
+
+        write(".singularity/repo/.git/info/exclude", "ignored.txt\n")
+        self.append(login, "Reflection-only login edit")
+        self.append(preferences, "Carried preferences edit")
+        remove(profile)
+        write("scratch.txt", "Untracked scratch\n")
+        write("ignored.txt", "Ignored local note\n")
+        refs = ("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/")
+        branches = self.git(*refs)
+        head = self.git("symbolic-ref", "HEAD")
+
+        status = self.sg("workspace", "status")
+        includes("status lists all change types", status, "Modified", "Deleted", "Untracked", login, profile, preferences, "scratch.txt")
+        self.check("status omits ignored files", "ignored.txt" in status, False)
+        diff = self.sg("workspace", "diff", "--parent")
+        includes("parent diff shows the carried edit", diff, f"diff --git a/{preferences}", "+Carried preferences edit")
+
+        preview = self.sg("workspace", "reset", "--untracked")
+        includes("untracked preview lists affected paths", preview, "Preview only", preferences, "scratch.txt")
+        self.check("preview keeps the scratch file", read("scratch.txt"), "Untracked scratch\n")
+        self.check("preview keeps the carried edit", read(preferences).splitlines()[-1], "Carried preferences edit")
+        self.sg("workspace", "reset", "--untracked", "--apply")
+        self.check("parent version restored", read(preferences), parent_file)
+        self.check("scratch file removed", (self.workspace / "scratch.txt").exists(), False)
+        self.check("tracked edit preserved", read(login).splitlines()[-1], "Reflection-only login edit")
+        self.check("tracked deletion preserved", (self.workspace / profile).exists(), False)
+
+        includes("recovery can be previewed", self.sg("workspace", "restore"), "Preview only", "scratch.txt")
+        self.sg("workspace", "restore", "--apply")
+        self.check("snapshot recovered scratch file", read("scratch.txt"), "Untracked scratch\n")
+        self.check("snapshot recovered carried edit", read(preferences).splitlines()[-1], "Carried preferences edit")
+
+        includes("tracked reset can be previewed", self.sg("workspace", "reset", "--tracked"), "Preview only", login, profile)
+        self.check("tracked preview keeps the edit", read(login).splitlines()[-1], "Reflection-only login edit")
+        self.sg("workspace", "reset", "--tracked", "--apply")
+        self.check("tracked baseline restored", read(login), baseline)
+        self.check("deleted tracked file restored", read(profile), (FIXTURES / profile).read_text(encoding="utf-8"))
+        self.check("untracked scratch survives tracked reset", read("scratch.txt"), "Untracked scratch\n")
+        self.check("untracked edit survives tracked reset", read(preferences).splitlines()[-1], "Carried preferences edit")
+        self.check("ignored note survived both resets and restore", read("ignored.txt"), "Ignored local note\n")
+
+        remove(profile)
+        collision = f"{profile}/local.txt"
+        write(collision, "Local directory contents\n")
+        self.sg("workspace", "reset", "--tracked", "--apply", expected_error="workspace path")
+        self.check("file/directory collision preserves local data", read(collision), "Local directory contents\n")
+        self.check("workspace operations kept branch tips", self.git(*refs), branches)
+        self.check("workspace operations kept the active context", self.git("symbolic-ref", "HEAD"), head)
+
     def proposal(self, domain):
         records = json.loads(self.sg("handoff", "list", "--target", domain, "--output", "json"))
         self.check("handoff count", len(records), 1)
@@ -360,6 +442,7 @@ def main():
         if lab.run_case("initialize", lab.initialize):
             lab.run_case("lineage", lab.lineage)
             lab.run_case("snapshots", lab.snapshots)
+            lab.run_case("workspace-reset", lab.workspace_reset)
             for mode in ("wait", "split"):
                 for decision in ("approve", "reject"):
                     lab.run_case(f"{mode}-{decision}", lab.cross_domain, mode, decision)

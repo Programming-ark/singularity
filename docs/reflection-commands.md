@@ -32,7 +32,7 @@ Files carry across contexts while the destination keeps its own tracked
 contents, saved edits, and saved deletions.
 The selection persists in the managed Git repository and applies to subsequent
 commands. Use `reflection show --snapshot <name-or-id>` to check whether a
-saved workspace is available.
+saved workspace is available. The [workspace guide](workspace-commands.md) covers status, reset, and recovery without switching contexts.
 
 ## Discover and inspect
 

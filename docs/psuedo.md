@@ -124,7 +124,7 @@ Saving again replaces that branch's previous snapshot.
 
 ```bash
 singularity snapshot save
-singularity snapshot restore
+singularity workspace restore [--apply]
 singularity snapshot clear
 ```
 

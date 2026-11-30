@@ -579,6 +579,19 @@ Singularity records governance history.
 
 ---
 
+# Workspace Commands
+
+Use `singularity workspace status` to inspect local changes and
+`singularity workspace diff --parent` to compare with the parent. Use
+`singularity workspace reset --untracked` to preview resetting carried files
+against the parent, or `--tracked` to preview restoring the reflection's
+committed files. Add `--apply` to run the reset and save a recovery snapshot.
+Use `singularity workspace restore` to preview recovery.
+
+See the [workspace command guide](docs/workspace-commands.md) for details.
+
+---
+
 # Synchronization Model
 
 Singularity does not run permanent background services.

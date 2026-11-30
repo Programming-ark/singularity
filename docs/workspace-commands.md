@@ -47,3 +47,7 @@ can replace its saved snapshot.
 
 Both reset modes and recovery preserve ignored untracked files and repository
 internals. These commands leave the active context and all branch tips intact.
+
+The [workspace reset playground](../playground/README.md#3-inspect-reset-and-recover-a-workspace)
+walks through a carried file, a tracked deletion, and a reset that would
+overwrite an untracked directory.

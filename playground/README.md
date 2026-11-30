@@ -142,7 +142,100 @@ The two folders carry into the new context. Returning to each context restores
 its own saved edit for the shared path. Git shows private snapshot refs of type
 `tree`; both committed branch trees remain empty.
 
-## 3. Wait mode and approval in the receiving context
+## 3. Inspect, reset, and recover a workspace
+
+Create a reflection before its parent gains `users/preferences.txt`. That
+makes the preferences file tracked on the parent and untracked when it carries
+into the older reflection.
+
+```bash
+new_case workspace-reset
+singularity checkout user
+singularity reflection create --name reset-baseline --description 'Seed tracked workspace files'
+singularity checkout reset-baseline
+mkdir -p users
+cp "$FIXTURES/users/login.txt" "$FIXTURES/users/profile.txt" users/
+singularity commit -m 'Seed tracked workspace files'
+singularity reflection consolidate
+singularity checkout user
+singularity reflection create --name reset-draft --description 'Test workspace recovery'
+singularity reflection create --name advance-parent --description 'Add a parent-only preference file'
+singularity checkout advance-parent
+cp "$FIXTURES/users/preferences.txt" users/
+singularity commit -m 'Add parent-only preferences'
+singularity reflection consolidate
+singularity checkout reset-draft
+```
+
+Make these changes in the visible workspace. The ignore rule lives in the
+managed Git repository, so it applies without adding a governance path for a
+top-level `.gitignore`.
+
+```bash
+mkdir -p .singularity/repo/.git/info
+printf 'ignored.txt\n' >> .singularity/repo/.git/info/exclude
+printf '\nReflection-only login edit\n' >> users/login.txt
+printf '\nCarried preferences edit\n' >> users/preferences.txt
+rm users/profile.txt
+printf 'Untracked scratch\n' > scratch.txt
+printf 'Ignored local note\n' > ignored.txt
+before=$(tip reset-draft)
+context=$(git -C .singularity/repo symbolic-ref HEAD)
+singularity workspace status
+singularity workspace diff --parent
+```
+
+Status shows a modified login file, a deleted profile, and two untracked
+files. The parent diff includes the carried preferences edit. The ignored
+note stays out of both views.
+
+```bash
+singularity workspace reset --untracked
+test -f scratch.txt
+tail -n 1 users/preferences.txt
+singularity workspace reset --untracked --apply
+test ! -e scratch.txt
+git diff --no-index --ignore-cr-at-eol -- users/preferences.txt "$FIXTURES/users/preferences.txt"
+tail -n 1 users/login.txt
+test ! -e users/profile.txt
+```
+
+Preview leaves all files in place. Applying the untracked reset removes the
+scratch file and restores the parent version of preferences. The login edit
+and tracked profile deletion remain.
+
+```bash
+singularity workspace restore
+test ! -e scratch.txt
+singularity workspace restore --apply
+cat scratch.txt
+tail -n 1 users/preferences.txt
+singularity workspace reset --tracked
+singularity workspace reset --tracked --apply
+git diff --no-index --ignore-cr-at-eol -- users/login.txt "$FIXTURES/users/login.txt"
+git diff --no-index --ignore-cr-at-eol -- users/profile.txt "$FIXTURES/users/profile.txt"
+tail -n 1 users/preferences.txt
+cat scratch.txt ignored.txt
+```
+
+Recovery restores the scratch file and preferences edit. The tracked reset
+restores the committed login and profile files, while preserving those
+untracked edits and the ignored note.
+
+```bash
+rm users/profile.txt
+mkdir users/profile.txt
+printf 'Local directory contents\n' > users/profile.txt/local.txt
+singularity workspace reset --tracked --apply
+cat users/profile.txt/local.txt
+test "$(tip reset-draft)" = "$before"
+test "$(git -C .singularity/repo symbolic-ref HEAD)" = "$context"
+```
+
+The last reset refuses to overwrite an untracked directory. Its contents,
+the reflection tip, and the active context stay in place.
+
+## 4. Wait mode and approval in the receiving context
 
 ```bash
 new_case wait-approve
@@ -191,7 +284,7 @@ For the rejection variant, repeat in a new case and use
 from `finance`. Consolidation from `sign-in` then reports **rejected** and
 `test "$(tip user)" = "$before"` still passes.
 
-## 4. Split mode, rejection, and a safe retry
+## 5. Split mode, rejection, and a safe retry
 
 ```bash
 new_case split-reject
@@ -222,7 +315,7 @@ extra parent commit. To exercise approval instead, rerun this case in a new
 workspace and replace `reject` with `approve`. The final consolidation then
 adds `users/profile.txt`.
 
-## 5. Delegated handoff decision
+## 6. Delegated handoff decision
 
 Run `new_case delegate`, then open `.singularity/policy.yaml` in your editor.
 Add `handoff_resolution_context: dev` inside the `finance` entry at the same
@@ -252,7 +345,7 @@ The handoff lists `finance` as its target domain and `dev` as its resolution
 context. Approval from `finance` fails. After approval from `dev`, the parent
 contains `finance/personal-details.txt`.
 
-## 6. Expected failures
+## 7. Expected failures
 
 ### An unowned file
 

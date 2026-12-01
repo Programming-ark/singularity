@@ -33,3 +33,5 @@ go.work.sum
 # .idea/
 # .vscode/
 .vscode/
+# Local Singularity workspace (includes a managed Git repository)
+/.singularity/

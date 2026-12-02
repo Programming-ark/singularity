@@ -54,6 +54,42 @@ Your active context remains `sign-in`. Use `singularity workspace status` to
 see uncommitted changes and `singularity workspace diff --parent` to compare
 with the parent branch.
 
+## Connect to a Git remote
+
+From an initialized workspace, set the origin and publish shared configuration.
+The remote must already contain the source branch named by `root_branch` in
+your policy. Configure your Git author name and email before publishing.
+
+```sh
+singularity remote set-origin https://github.com/example/project.git
+singularity remote show
+singularity push
+```
+
+`singularity push` writes `policy.yaml` and optional shared files under `config/`
+to the dedicated `singularity-config` branch. Put shared files in
+`.singularity/config/` locally and keep credentials outside that directory.
+Each push replaces the branch tip with one snapshot commit without a parent.
+The remote must allow snapshot replacement on `singularity-config`. A push
+fails if the branch changes while the operation is in progress.
+
+From a parent directory, clone into a new workspace.
+
+```sh
+singularity remote clone https://github.com/example/project.git project-workspace
+```
+
+Clone imports policy and shared configuration into `.singularity/`. The
+configuration branch stays on the remote and has no local branch or tracking
+ref. Source history goes into `.singularity/repo/`, and the root branch's files
+appear in the workspace. Local domain and protected contexts start from that
+same source commit. Omitting the directory uses the remote repository name.
+Inside an existing workspace, `singularity remote clone` uses its configured
+origin and creates a new directory.
+
+Source history is downloaded by clone. Publishing source changes and updating
+an existing checkout from its upstream branch are planned.
+
 ## Implemented
 
 | Area | What you can do today |
@@ -63,6 +99,7 @@ with the parent branch.
 | Workspace | Switch contexts with recoverable snapshots, commit reflection work, and preview or apply a reset or restore. |
 | Consolidation | Apply reflection commits to the parent with ownership checks. Linear, non-diverged history is required for standard consolidation. |
 | Handoffs | Propose cross-domain changes and record local approvals and rejections. Wait mode holds the range until approval. Split mode can apply in-domain changes first. |
+| Remotes | Set and show an origin, clone a configured Git remote, and publish shared configuration to its own branch. |
 
 Checkout snapshots capture tracked edits and deletions and non-ignored new
 files. Each context has one saved snapshot. Saving again replaces the prior

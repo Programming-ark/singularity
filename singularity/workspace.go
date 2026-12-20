@@ -317,6 +317,8 @@ func (r *Reflections) HasSnapshot(record Reflection) (bool, error) {
 	return err == nil, err
 }
 
+func historyRef(ref string) string { return strings.Replace(ref, "/snapshots/", "/history/", 1) + "/" }
+
 func (w workspaceGit) saveSnapshot(ref, base, captured string) error {
 	if base == captured {
 		_, err := w.run("", "update-ref", "-d", ref)
@@ -326,7 +328,22 @@ func (w workspaceGit) saveSnapshot(ref, base, captured string) error {
 	if err != nil {
 		return err
 	}
-	_, err = w.run("", "update-ref", ref, tree)
+	// Keep five distinct recovery points independently of the checkout slot.
+	old, err := w.run("", "for-each-ref", "--format=%(refname) %(objectname)", historyRef(ref))
+	if err != nil {
+		return err
+	}
+	var batch strings.Builder
+	fmt.Fprintf(&batch, "update %s %s\nupdate %s1 %s\n", ref, tree, historyRef(ref), tree)
+	index := 2
+	for line := range strings.SplitSeq(old, "\n") {
+		_, hash, ok := strings.Cut(line, " ")
+		if ok && hash != tree && index <= 5 {
+			fmt.Fprintf(&batch, "update %s%d %s\n", historyRef(ref), index, hash)
+			index++
+		}
+	}
+	_, err = w.run(batch.String(), "update-ref", "--stdin")
 	return err
 }
 

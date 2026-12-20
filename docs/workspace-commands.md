@@ -45,6 +45,12 @@ Singularity refuses restoration if the reflection's committed tree has changed
 since the snapshot was saved. An ordinary checkout away from the reflection
 can replace its saved snapshot.
 
+Use `singularity history` to list the last five distinct dirty snapshots
+for this reflection. The newest entry is 1. To preview an older entry, run
+`singularity undo --snapshot 2`. Review the paths before repeating the command
+with `--apply`. An entry marked “older base” cannot be applied. Restoration
+replaces current edits, so save any work you want to keep first.
+
 Both reset modes and recovery preserve ignored untracked files and repository
 internals. These commands leave the active context and all branch tips intact.
 

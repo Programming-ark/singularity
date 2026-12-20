@@ -27,6 +27,7 @@ func Workspace(args []string, out io.Writer) error {
 		return fmt.Errorf("unknown workspace subcommand %q", action)
 	}
 	options := terminal.Flags(out, "singularity workspace "+action, usage)
+	var point int
 	var parent, untracked, tracked, apply bool
 	switch action {
 	case "diff":
@@ -36,6 +37,7 @@ func Workspace(args []string, out io.Writer) error {
 		options.BoolVar(&tracked, "tracked", false, "restore tracked files from the current reflection commit")
 		options.BoolVar(&apply, "apply", false, "apply the change after saving a recovery snapshot")
 	case "restore":
+		options.IntVar(&point, "snapshot", 0, "number from singularity history")
 		options.BoolVar(&apply, "apply", false, "apply the saved snapshot")
 	}
 	if proceed, err := options.Parse(args[1:]); !proceed {
@@ -73,7 +75,7 @@ func Workspace(args []string, out io.Writer) error {
 		changes, err = repo.ResetWorkspace(mode, apply)
 		details = "Recovery snapshot saved before reset."
 	case "restore":
-		changes, err = repo.RestoreWorkspace(apply)
+		changes, err = repo.RestorePoint(point, apply)
 		details = "Saved workspace restored."
 	}
 	if err != nil {

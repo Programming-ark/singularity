@@ -167,9 +167,47 @@ func (r *Reflections) ResetWorkspace(mode WorkspaceResetMode, apply bool) ([]Wor
 }
 
 func (r *Reflections) RestoreWorkspace(apply bool) ([]WorkspaceChange, error) {
+	return r.RestorePoint(0, apply)
+}
+
+func (r *Reflections) History() (string, error) {
+	var result string
+	err := r.withWorkspace(true, func(w workspaceTrees) error {
+		refs, err := w.git.run("", "for-each-ref", "--format=%(refname:short) %(objectname)", historyRef(w.snapshot()))
+		if err != nil {
+			return err
+		}
+		for line := range strings.SplitSeq(refs, "\n") {
+			name, hash, ok := strings.Cut(line, " ")
+			if !ok {
+				continue
+			}
+			base, err := w.git.run("", "rev-parse", hash+":base")
+			if err != nil {
+				return err
+			}
+			label := "available"
+			if base != w.base {
+				label = "older base"
+			}
+			result += fmt.Sprintf("%s  %.12s  %s\n", name[strings.LastIndex(name, "/")+1:], hash, label)
+		}
+		return nil
+	})
+	return result, err
+}
+
+func (r *Reflections) RestorePoint(point int, apply bool) ([]WorkspaceChange, error) {
+	if point < 0 || point > 5 {
+		return nil, fmt.Errorf("snapshot must be 1 through 5")
+	}
 	var changes []WorkspaceChange
 	err := r.withWorkspace(true, func(workspace workspaceTrees) error {
-		target, exists, err := workspace.git.restoreTree(workspace.snapshot(), workspace.base)
+		ref := workspace.snapshot()
+		if point > 0 {
+			ref = historyRef(ref) + fmt.Sprint(point)
+		}
+		target, exists, err := workspace.git.restoreTree(ref, workspace.base)
 		if err != nil {
 			return err
 		}

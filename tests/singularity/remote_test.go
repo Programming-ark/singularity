@@ -23,6 +23,14 @@ func TestRemoteCloneAndConfigPublication(t *testing.T) {
 	gitOutput(t, source, "commit", "-m", "Seed source")
 	gitOutput(t, source, "push", upstream, "main")
 	sourceTip := gitOutput(t, source, "rev-parse", "HEAD")
+	t.Chdir(source)
+	imported := filepath.Join(root, "imported")
+	report, err := singularity.Analyze(imported)
+	requireRemoteOK(t, err)
+	if !strings.Contains(report, "project") {
+		t.Fatal(report)
+	}
+	assertRemoteFile(t, filepath.Join(imported, "README.md"), "project source\n")
 
 	configPath := filepath.Join(root, "local", singularity.PolicyPath)
 	requireRemoteOK(t, singularity.InitializeRepository(configPath, singularity.RepositoryPolicy{
@@ -95,6 +103,22 @@ func TestRemoteCloneAndConfigPublication(t *testing.T) {
 	if got := gitOutput(t, upstream, "rev-parse", "refs/heads/main"); got != sourceTip {
 		t.Fatalf("configuration push modified source branch: %s", got)
 	}
+
+	requireRemoteOK(t, reflections.SyncSource("push", "users"))
+	if err := reflections.SyncSource("pull", "users"); err == nil {
+		t.Fatal("updated active context")
+	}
+	peer, err := singularity.OpenReflections(filepath.Join(secondClone, singularity.PolicyPath))
+	requireRemoteOK(t, err)
+	requireRemoteOK(t, peer.SyncSource("pull", "users"))
+	requireRemoteOK(t, os.WriteFile(filepath.Join(source, "new.txt"), []byte("new"), 0644))
+	gitOutput(t, source, "add", "new.txt")
+	gitOutput(t, source, "commit", "-m", "Advance main")
+	gitOutput(t, source, "push", upstream, "main")
+	requireRemoteOK(t, peer.SyncSource("update", "users"))
+	_, err = peer.Checkout("users")
+	requireRemoteOK(t, err)
+	assertRemoteFile(t, filepath.Join(secondClone, "new.txt"), "new")
 
 	missing := filepath.Join(root, "missing")
 	_, err = singularity.CloneRemote(source, missing)

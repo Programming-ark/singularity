@@ -58,6 +58,10 @@ func CloneRemote(origin, destination string) (string, error) {
 			return "", fmt.Errorf("provide a destination directory")
 		}
 	}
+	return cloneWorkspace(origin, destination, downloadRemoteConfig)
+}
+
+func cloneWorkspace(origin, destination string, load func(string, string) (RepositoryPolicy, error)) (string, error) {
 	target, err := filepath.Abs(destination)
 	if err != nil {
 		return "", err
@@ -76,7 +80,7 @@ func CloneRemote(origin, destination string) (string, error) {
 	if err := os.Mkdir(state, 0o755); err != nil {
 		return "", err
 	}
-	policy, err := downloadRemoteConfig(origin, state)
+	policy, err := load(origin, state)
 	if err != nil {
 		return "", err
 	}

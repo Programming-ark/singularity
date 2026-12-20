@@ -28,6 +28,8 @@ type RepositoryPolicy struct {
 }
 
 type DomainPolicy struct {
+	ReviewerKeys             []string `yaml:"reviewer_keys,omitempty"`
+	Reviewers                []string `yaml:"reviewers,omitempty"`
 	Paths                    []string `yaml:"paths"`
 	ConsolidationRequired    bool     `yaml:"consolidation_required"`
 	DirectMerge              bool     `yaml:"direct_merge"`

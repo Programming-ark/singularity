@@ -114,7 +114,7 @@ func (r *Reflections) Consolidate(mode HandoffMode) (ConsolidationResult, error)
 			for _, handoff := range result.Handoffs {
 				result.Blocked = result.Blocked || handoff.Status != "Approved" ||
 					handoff.Decision == nil || handoff.Decision.Outcome != "approved" || strings.TrimSpace(handoff.Decision.Reason) == "" ||
-					handoff.Decision.ResolutionContext != handoff.ResolutionContext || handoff.Decision.PolicyRevision == ""
+					handoff.Decision.ResolutionContext != handoff.ResolutionContext || handoff.Decision.PolicyRevision != r.policyRevision
 				result.Rejected = result.Rejected || (handoff.Decision != nil && handoff.Decision.Outcome == "rejected")
 			}
 		}
@@ -127,6 +127,9 @@ func (r *Reflections) Consolidate(mode HandoffMode) (ConsolidationResult, error)
 		}
 		if checkpoint != nil {
 			result.Changed, err = r.applySplit(source, targetRef, target, base, tip, checkpoint, nil, true)
+			if err == nil && result.Changed {
+				return r.completeHandoffs(result.Handoffs)
+			}
 			return err
 		}
 		next := plumbing.NewHashReference(targetRef.Name(), sourceRef.Hash())
@@ -134,7 +137,7 @@ func (r *Reflections) Consolidate(mode HandoffMode) (ConsolidationResult, error)
 			return fmt.Errorf("advance parent %q: %w", source.Parent, err)
 		}
 		result.Changed = true
-		return nil
+		return r.completeHandoffs(result.Handoffs)
 	})
 	return result, err
 }

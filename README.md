@@ -1,8 +1,8 @@
 # Singularity
 
-Singularity is an alpha CLI for ownership-aware Git workflows. Define the
-paths a domain owns, track work through reflections, and review proposed
-changes that cross ownership boundaries.
+Work independently and see when a change needs another team's review.
+Singularity is an alpha Git CLI. A **domain** owns file paths, a **reflection**
+is a branch for one task, and a **handoff** asks another owner to review work.
 
 Start in a disposable directory. Initialization creates a separate managed
 Git repository with an empty initial commit under `.singularity/repo`.
@@ -20,6 +20,74 @@ Extract the installer archive. On macOS or Linux, run `sh install.sh` and
 follow the PATH instructions if prompted. On Windows, run `.\install.cmd`
 from PowerShell, then open a fresh terminal. Run `singularity --help` to
 verify the installation.
+
+## Shell and inbox
+
+### Git Bash and Bash
+
+If `singularity --help` lists `shell`, enable the prompt in your current terminal.
+
+```bash
+source <(singularity shell bash)
+```
+
+To run directly from a Windows checkout, open Git Bash and replace the
+example path with your checkout directory. The build step requires Go.
+Skip it if you already have an up-to-date `shell/singularity.exe`.
+
+```bash
+cd /z/projects/singular
+go build -o shell/singularity.exe .
+export PATH="$PWD/shell:$PATH"
+source <(singularity shell bash)
+```
+
+To enable the prompt in future Git Bash sessions, add these lines to
+`~/.bashrc`. Use the absolute path to your build so it works from any
+directory. Omit the export if the updated CLI is already on PATH.
+
+```bash
+export PATH="/z/projects/singular/shell:$PATH"
+source <(singularity shell bash)
+```
+
+Run `source ~/.bashrc` to reload it. If a new Git Bash window doesn't load
+the prompt, check that your `~/.bash_profile` sources `~/.bashrc`.
+
+### PowerShell
+
+With the updated CLI on PATH, run the following command.
+
+```powershell
+singularity shell powershell | Out-String | Invoke-Expression
+```
+
+```text
+keagile@Keagile MINGW64 /z/projects/singular (user/sign-in out:1)
+$
+```
+
+The example shows the `sign-in` reflection in the `user` domain with one
+outgoing request. An `in:2` count means two requests await review in this
+context. Zero counts stay hidden. Outside a Singularity workspace your
+usual prompt returns.
+
+The [shell guide](shell/README.md) explains all indicators and profile setup.
+Run `singularity inbox` to see requests and `singularity status` for file ownership.
+
+## Try an existing Git project
+
+From an ordinary Git checkout, preview the suggested domains, then optionally
+create a separate workspace. Only committed files on the current branch are
+imported. The original repository becomes the new workspace's Git origin.
+Review the generated policy before sharing it.
+
+```bash
+singularity analyze
+singularity analyze --create ../trial-workspace
+cd ../trial-workspace
+singularity status
+```
 
 ## Quickstart
 
@@ -39,14 +107,13 @@ domain branch, select **Create Handoff**, and confirm initialization.
 git -C .singularity/repo config user.name 'Alpha Tester'
 git -C .singularity/repo config user.email 'alpha@example.test'
 
-singularity checkout users
-singularity reflection create --name sign-in --description 'Draft sign-in'
-singularity checkout sign-in
+singularity start sign-in --domain users --description 'Draft sign-in'
 
 mkdir -p users
 printf 'Sign-in notes\n' > users/sign-in.txt
+singularity check
 singularity commit -m 'Add sign-in notes'
-singularity reflection consolidate
+singularity finish
 ```
 
 The last command applies the committed change to the `users` domain branch.
@@ -87,8 +154,14 @@ same source commit. Omitting the directory uses the remote repository name.
 Inside an existing workspace, `singularity remote clone` uses its configured
 origin and creates a new directory.
 
-Source history is downloaded by clone. Publishing source changes and updating
-an existing checkout from its upstream branch are planned.
+Publish consolidated work with `singularity source push users`. This pushes
+the users domain to `singularity/domains/users` for a pull request against
+the root. Open that request on your Git host. To fast-forward from this domain
+branch use `singularity source pull users`. To update a domain from upstream
+root use `singularity source update users`. Update the root itself with
+`singularity source pull main` (substitute your root name). Switch away from
+the context being updated first. Saved work and divergence block updates.
+These commands never automatically rebase reflections or merge into the root.
 
 ## Implemented
 
@@ -98,12 +171,15 @@ an existing checkout from its upstream branch are planned.
 | Reflections | Create a logical branch for a piece of work, inspect its lineage, archive it, or delete it. |
 | Workspace | Switch contexts with recoverable snapshots, commit reflection work, and preview or apply a reset or restore. |
 | Consolidation | Apply reflection commits to the parent with ownership checks. Linear, non-diverged history is required for standard consolidation. |
-| Handoffs | Propose cross-domain changes and record local approvals and rejections. Wait mode holds the range until approval. Split mode can apply in-domain changes first. |
-| Remotes | Set and show an origin, clone a configured Git remote, and publish shared configuration to its own branch. |
+| Handoffs | Review locally or exchange proposals and signed decisions via Git. Wait mode holds the range until approval. Split mode can apply in-domain changes first. |
+| Remotes | Set and show an origin, clone, publish configuration and synchronize domain branches. |
 
 Checkout snapshots capture tracked edits and deletions and non-ignored new
-files. Each context has one saved snapshot. Saving again replaces the prior
-snapshot. See the [workspace guide](docs/workspace-commands.md) for recovery
+files. Each context has one automatic checkout snapshot. The last five distinct
+dirty snapshots are retained separately. On a reflection, run
+`singularity history`, preview `singularity undo --snapshot 2`, then add
+`--apply` to replace workspace files. Only matching base trees can be restored.
+This does not reverse commits. Snapshot numbers move when new work is saved. See the [workspace guide](docs/workspace-commands.md) for recovery
 behavior and limits.
 
 - [Reflection commands](docs/reflection-commands.md)

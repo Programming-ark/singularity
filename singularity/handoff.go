@@ -142,7 +142,7 @@ func (r *Reflections) ChangeHandoffStatus(id, status, reason string) (Handoff, e
 			if err != nil {
 				return err
 			}
-			if record.Status == status && record.Decision != nil && record.Decision.PolicyRevision != "" {
+			if record.Status == status && record.Decision != nil && record.Decision.PolicyRevision == resolution.PolicyRevision && record.Decision.ContextCommit == resolution.ContextCommit {
 				return nil
 			}
 			record.Decision = resolution
@@ -175,6 +175,9 @@ func (r *Reflections) handoffDecision(record Handoff, event HandoffTransition) (
 	account, err := user.Current()
 	if err != nil {
 		return nil, fmt.Errorf("identify local reviewer: %w", err)
+	}
+	if allowed := r.policy.Domains[record.TargetDomain].Reviewers; len(allowed) > 0 && !slices.Contains(allowed, account.Username) {
+		return nil, fmt.Errorf("local account %q cannot decide handoffs for %q", account.Username, record.TargetDomain)
 	}
 	decision := event.decision()
 	decision.Reviewer = account.Username
@@ -210,6 +213,22 @@ func (r *Reflections) updateHandoff(id string, change func(*Handoff) error) (Han
 		return nil
 	})
 	return result, err
+}
+
+func (r *Reflections) completeHandoffs(items []Handoff) error {
+	if len(items) == 0 {
+		return nil
+	}
+	records, err := r.readHandoffs()
+	if err != nil {
+		return err
+	}
+	for _, h := range items {
+		h.Status = "Completed"
+		h.History = append(h.History, HandoffTransition{Status: h.Status, At: time.Now().UTC(), Reason: "Consolidated into parent"})
+		records[h.ID] = h
+	}
+	return writeRegistry(r.handoffPath(), records)
 }
 
 func findHandoff(records map[string]Handoff, id string) (Handoff, error) {
@@ -287,6 +306,11 @@ func (r *Reflections) checkPendingHandoffs(reflection Reflection) error {
 }
 
 // registerHandoffs runs under the reflection registry lock.
+func handoffID(source, base, tip, domain string) string {
+	digest := sha256.Sum256([]byte(strings.Join([]string{source, base, tip, domain}, "\x00")))
+	return fmt.Sprintf("handoff-%x", digest[:12])
+}
+
 func (r *Reflections) registerHandoffs(source Reflection, base, tip plumbing.Hash, destinations map[string]map[string]struct{}) ([]Handoff, error) {
 	records, err := r.readHandoffs()
 	if err != nil {
@@ -295,9 +319,7 @@ func (r *Reflections) registerHandoffs(source Reflection, base, tip plumbing.Has
 	result := make([]Handoff, 0, len(destinations))
 	changed := false
 	for _, domain := range slices.Sorted(maps.Keys(destinations)) {
-		key := fmt.Sprintf("%s\x00%s\x00%s\x00%s", source.ID, base, tip, domain)
-		digest := sha256.Sum256([]byte(key))
-		id := fmt.Sprintf("handoff-%x", digest[:12])
+		id := handoffID(source.ID, base.String(), tip.String(), domain)
 		record, exists := records[id]
 		if !exists {
 			resolution := strings.TrimSpace(r.policy.Domains[domain].HandoffResolutionContext)

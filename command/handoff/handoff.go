@@ -14,11 +14,48 @@ import (
 
 func Run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		return terminal.Help(out, "handoff", "singularity handoff <reason|show|list|review|approve|reject|cancel|archive>")
+		return terminal.Help(out, "handoff", "singularity handoff <remote|publish|receive|diff|reason|show|list|review|approve|reject|cancel|archive>")
 	}
 
 	command, remaining := args[0], args[1:]
 	switch command {
+	case "remote":
+		options := flags(command, "", out)
+		return withRepository(options, remaining, 0, func(repo *singularity.Reflections) error {
+			ids, err := repo.RemoteHandoffs()
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "Published handoffs (%d)\n", len(ids))
+			for _, id := range ids {
+				fmt.Fprintln(out, id)
+			}
+			return nil
+		})
+	case "publish", "receive", "diff":
+		options := flags(command, "<id>", out)
+		return withRepository(options, remaining, 1, func(repo *singularity.Reflections) error {
+			id := options.Arg(0)
+			if command == "diff" {
+				diff, err := repo.HandoffDiff(id)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(out, diff)
+				return err
+			}
+			var err error
+			if command == "publish" {
+				err = repo.PublishHandoff(id)
+			} else {
+				err = repo.ReceiveHandoff(id)
+			}
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(out, "Handoff %s completed for %s\n", command, id)
+			return err
+		})
 	case "reason":
 		return reason(remaining, out)
 	case "show":

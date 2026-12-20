@@ -63,4 +63,36 @@ New proposals record that context when they are created. Older handoffs
 default to their destination domain. Older approvals that lack decision
 provenance need to be confirmed again in the resolution context before
 consolidation. New decisions record the local OS account, context commit, and
-policy file fingerprint. Reviewer role authorization is planned.
+policy file fingerprint. A domain can restrict local decisions with a `reviewers` list of exact OS
+account names. An omitted or empty list allows any local account in the
+resolution context. Local policy and registry files are editable by the workspace
+owner. After a policy change, confirm approval again before consolidating.
+Successful consolidation marks applied handoffs Completed.
+
+## Exchange reviews with another workspace
+
+Both workspaces need the same policy bytes and a common origin. Use a Git
+signing key configured for the reviewer's managed repository and configure
+Git verification on the requester. For SSH signing, configure
+`gpg.format=ssh`, the reviewer's `user.signingkey` and the requester's
+`gpg.ssh.allowedSignersFile`. Set the target domain's `reviewer_keys` list
+to permitted fingerprints as printed by Git's `%GF`. A remote decision must
+have Git signature status G and match this list. Keep trust configuration
+under your control.
+
+1. The requester runs `singularity finish` and `singularity handoff publish <id>`.
+   This shares the entire source commit history, including other domains, and
+   review metadata on `singularity/handoffs/<id>`. Only publish to an appropriate
+   repository. Proposals themselves are unsigned.
+2. The reviewer runs `singularity handoff remote` to list published IDs, then
+   `singularity handoff receive <id>`. Inspect `singularity handoff show <id>`
+   and `singularity handoff diff <id>` for the full proposed range.
+3. Switch to the resolution context, approve or reject with a reason, then run
+   `singularity handoff publish <id>` to sign and publish the decision.
+4. The requester runs `singularity handoff receive <id>` and checks
+   `singularity inbox`. After all approvals, run `singularity finish` in the
+   source reflection.
+
+Exchange is manual. Published branches remain on the remote. Cancellation,
+archival and completion stay local. Protect remote branches against forced
+updates and restrict write access.

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 292" fill="none">
+  <defs>
+    <linearGradient id="sky" x2=".16" y2="1">
+      <stop stop-color="#6353df"/><stop offset=".42" stop-color="#ad8ff8"/><stop offset=".76" stop-color="#ffcded"/><stop offset="1" stop-color="#ffd7ae"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fff8d2"/><stop offset=".35" stop-color="#ffdac9"/><stop offset="1" stop-color="#ffb1dc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="planet" cx=".68" cy=".18" r=".84">
+      <stop stop-color="#331b86"/><stop offset=".38" stop-color="#4922ad"/><stop offset=".7" stop-color="#7841dc"/><stop offset=".87" stop-color="#ae78fa"/><stop offset=".96" stop-color="#ffb7e7"/><stop offset="1" stop-color="#fff3d3"/>
+    </radialGradient>
+    <linearGradient id="moon" x1="0" y1="1" x2=".54" y2="0">
+      <stop stop-color="#ffe2ff"/><stop offset=".58" stop-color="#d2a4ff"/><stop offset="1" stop-color="#8354de"/>
+    </linearGradient>
+    <linearGradient id="orbit">
+      <stop stop-color="#fff" stop-opacity=".1"/><stop offset=".33" stop-color="#fff3fc"/><stop offset=".73" stop-color="#fff"/><stop offset="1" stop-color="#ffcdeb" stop-opacity=".4"/>
+    </linearGradient>
+    <linearGradient id="cliff" x2=".92" y2=".65">
+      <stop stop-color="#44239d"/><stop offset="1" stop-color="#a06bef"/>
+    </linearGradient>
+    <linearGradient id="near" x2=".15" y2=".9">
+      <stop stop-color="#2e166a"/><stop offset="1" stop-color="#5025af"/>
+    </linearGradient>
+    <linearGradient id="ridge">
+      <stop stop-color="#6731c4"/><stop offset="1" stop-color="#23185e"/>
+    </linearGradient>
+    <path id="spark" d="M0-10Q.7-1 8 0Q.7.7 0 10Q-.7.7-8 0Q-.7-1 0-10" fill="#fff"/>
+    <pattern id="dust" width="191" height="123" patternUnits="userSpaceOnUse">
+      <g fill="#fff">
+        <circle cx="30" cy="31" r="1.2"/><circle cx="167" cy="51" r=".65"/><circle cx="64" cy="65" r=".8"/>
+        <circle cx="118" cy="19" r=".95"/><circle cx="12" cy="85" r=".65"/><circle cx="77" cy="96" r="1.1"/>
+        <circle cx="134" cy="102" r=".75"/><circle cx="99" cy="75" r=".6"/><circle cx="147" cy="36" r=".55"/>
+      </g>
+    </pattern>
+    <filter id="noise"><feTurbulence baseFrequency=".63" numOctaves="3" stitchTiles="stitch"/></filter>
+    <filter id="blur"><feGaussianBlur stdDeviation="4"/></filter>
+    <path id="front" d="M0 139C82 144 130 203 227 206S340 264 513 277L559 305H0Z"/>
+    <path id="right" d="M318 307C452 253 481 283 581 247S710 240 802 198S926 138 1000 140V310Z"/>
+    <path id="rolling" d="M-20 150C82 144 130 203 227 206S340 264 513 277"/>
+    <path id="waves" d="M318 307C452 253 481 283 581 247S710 240 802 198S926 138 1015 140"/>
+    <g id="lines">
+      <use href="#rolling"/><use href="#rolling" x="-2" y="5"/><use href="#rolling" x="-4" y="10"/>
+      <use href="#rolling" x="-6" y="15"/><use href="#rolling" x="-8" y="20"/>
+    </g>
+    <g id="waveset">
+      <use href="#waves"/><use href="#waves" x="3" y="5"/><use href="#waves" x="6" y="10"/>
+      <use href="#waves" x="9" y="15"/><use href="#waves" x="12" y="20"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1000V292H0Z"/>
+  <ellipse cx="496" cy="218" rx="550" ry="274" fill="url(#light)"/>
+  <path d="M0 0H1000V200H0Z" fill="url(#dust)" opacity=".9"/>
+  <use href="#spark" transform="translate(90 114) scale(.6)"/><use href="#spark" transform="translate(270 60)"/>
+  <use href="#spark" transform="translate(377 120) scale(.47)"/><use href="#spark" transform="translate(596 38) scale(.5)"/>
+  <use href="#spark" transform="translate(734 110) scale(.78)"/><use href="#spark" transform="translate(914 51) scale(.64)"/>
+  <use href="#spark" transform="translate(340 22) scale(.42)"/>
+  <circle cx="163" cy="81" r="18" fill="url(#moon)"/>
+  <circle cx="832" cy="82" r="8" fill="url(#moon)"/>
+  <g transform="translate(503 122) rotate(-15)" stroke="#fff">
+    <ellipse rx="467" ry="62" stroke-opacity=".45" stroke-width=".9"/>
+    <ellipse rx="324" ry="42" stroke-opacity=".66" stroke-width="1.15"/>
+    <ellipse rx="235" ry="34" stroke-opacity=".62" stroke-width=".75"/>
+    <ellipse rx="207" ry="22" stroke-opacity=".75" stroke-width="2.2"/>
+    <ellipse rx="180" ry="19" stroke-opacity=".7" stroke-width="5"/>
+    <circle cx="-204" cy="-32.5" r="3.4" fill="white"/><circle cx="212" cy="55.3" r="2.5" fill="white"/>
+    <circle r="82" fill="#f1b4fa" filter="url(#blur)" stroke="none"/>
+    <circle r="81" fill="url(#planet)" stroke-width="1" stroke-opacity=".72"/>
+    <path d="M-180 0a180 19 0 0 0 360 0" stroke="#fcd8fd" stroke-width="10" filter="url(#blur)"/>
+    <path d="M-180 0a180 19 0 0 0 360 0" stroke="url(#orbit)" stroke-width="5"/>
+    <path d="M-207 0a207 22 0 0 0 414 0" stroke-width="2.2"/>
+    <path d="M-235 0a235 34 0 0 0 470 0" stroke-opacity=".83" stroke-width=".9"/>
+    <path d="M-324 0a324 42 0 0 0 648 0" stroke-opacity=".85"/>
+    <path d="M-467 0a467 62 0 0 0 934 0" stroke-opacity=".66"/>
+  </g>
+  <path d="M0 148L110 137L203 166L249 167L281 174L302 174L375 200L402 197L454 210L487 216L525 211L560 215L669 172L692 176L795 145L847 143L1000 93V300H0Z" fill="#d4a3f4"/>
+  <path d="M0 126C104 98 126 175 218 177S363 247 528 221S652 184 723 189S900 92 1000 105V300H0Z" fill="#bb85ed"/>
+  <path d="M0 107C95 104 130 171 253 183C317 189 360 230 451 233C545 237 575 198 655 204C768 212 794 148 859 152C908 155 934 103 1000 94V312H0Z" fill="#955ae1"/>
+  <path d="M0 110C98 106 103 178 248 192C334 201 368 248 482 247L674 302H0Z" fill="url(#cliff)"/>
+  <path d="M275 300C409 213 513 273 615 222S767 240 856 163C906 119 964 123 1000 103V300Z" fill="#7641d5"/>
+  <use href="#front" fill="url(#near)"/>
+  <g stroke="#b68dff" stroke-width="1" opacity=".59">
+    <use href="#lines"/><use href="#lines" transform="translate(-10 25)"/><use href="#lines" transform="translate(-20 50)"/><use href="#lines" transform="translate(-30 75)"/>
+  </g>
+  <use href="#right" fill="url(#ridge)"/>
+  <g stroke="#ba8afa" stroke-width="1" opacity=".59">
+    <use href="#waveset"/><use href="#waveset" x="15" y="25"/><use href="#waveset" x="30" y="50"/><use href="#waveset" x="45" y="75"/>
+  </g>
+  <path d="M0 184C78 212 77 249 192 246S279 280 412 303H0Z" fill="#251653"/>
+  <path d="M566 300C655 257 739 306 819 238S928 235 1000 168V310Z" fill="#271455"/>
+  <path fill="#fff" d="M0 0H1000V292H0Z" filter="url(#noise)" opacity=".14" style="mix-blend-mode:overlay"/>
+</svg>

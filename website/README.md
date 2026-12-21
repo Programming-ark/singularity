@@ -1,34 +1,57 @@
 # Singularity documentation site
 
-Use Node.js 24 and npm. From this directory:
+Use Node.js 24 and npm. Run these commands in `website/`.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Next.js. To make a production build:
+Open the local URL printed by Next.js. To build and check the static export, run the following command.
 
 ```sh
 npm run build
 ```
 
-Serve `out/` from the root of a static web host. The exported documentation
-uses plain HTML for its content and client-side JavaScript for copy buttons.
+Serve `out/` from the root of a static web host. The postbuild check verifies
+that each Markdown guide has a page and that internal links, section anchors
+and local installer links resolve. Run `node scripts/check-export.mjs` to
+repeat it on an existing export.
 
-The Downloads section links to GitHub release assets by default. To bundle
-the downloads with a local export, run this command from the repository root
-before building the site:
+## Maintain the guide
+
+Edit the Markdown in `content/`. Each file starts with an H1 and a plain-text
+summary. Use H2 headings for the page outline, fenced code blocks for copyable
+examples and blockquotes for notes. The renderer accepts trusted repository
+content only.
+
+Register each new filename without its extension in `chapters` in
+`app/guide.js`. The introduction lives at `/`. Other chapters use
+`/docs/<filename>/`. Chapter order controls navigation and previous/next
+links. Section titles generate fragment IDs. Keep links current if you rename
+a section, especially the installation downloads and consolidation examples.
+
+Search runs locally in the browser. Open it with Ctrl K, Cmd K or the slash
+key. Check new commands against both the current source and the tagged CLI
+before including them in the quickstart. The rest of the guide follows the
+source tree.
+
+## Bundle installers
+
+From the repository root, run the full build with [these prerequisites](../packaging/README.md).
 
 ```sh
-python packaging/build-installers.py --version v0.1.0-alpha.1 --output website/public/downloads
+bash build.sh
 ```
 
-This build step requires Go and Python for the maintainer. Visitors download
-prebuilt installers. When all six archives and the checksum file are present,
-the static export includes them and links to its own local copies.
+The packager writes archives, `manifest.json` and `SHA256SUMS.txt` to
+`website/public/downloads/` before Next.js builds the guide. The downloads
+table reads the manifest, labels each package by installer type and respects
+`--target` selections. A checkout without a manifest links to the GitHub
+releases page. Rebuild with `bash build.sh` after changing the CLI or wizard.
+Running `npm run build` alone reuses existing packages.
 
-To publish the download assets on GitHub, run the **Publish alpha installers**
-workflow from the default branch with the alpha tag as input. The tag must
-exist on GitHub and both the Tests and CLI Playground workflows must have
-passed for its commit.
+The export check validates the archive links, versioned filenames and
+checksums. Only the selected build's archives are included in `out/downloads/`.
+Deploy the entire `out/` directory together. See the
+[packaging guide](../packaging/README.md) for the native builds and release workflow.

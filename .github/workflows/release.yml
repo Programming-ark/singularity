@@ -1,52 +1,138 @@
-name: Publish alpha installers
+name: Build installers and publish alpha
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing, CI-verified alpha tag to package
-        required: true
+        description: Leave blank for a build without publishing, or enter an existing CI-verified alpha tag to publish
+        required: false
         type: string
 
 permissions:
   actions: read
-  contents: write
+  contents: read
+
+env:
+  VERSION: ${{ inputs.tag || 'v0.1.0-dev' }}
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ inputs.tag }}
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - name: Select source and verify release checks
+        id: source
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit="$GITHUB_SHA"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
+            for workflow in test.yml playground.yml; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$commit" \
+                --jq '[.workflow_runs[] | select(.conclusion == "success")] | length' | grep -Eq '^[1-9][0-9]*$'
+            done
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+  native:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            targets: --target linux-amd64
+          - runner: ubuntu-24.04-arm
+            targets: --target linux-arm64
+          - runner: macos-latest
+            targets: --target darwin-amd64 --target darwin-arm64
+          - runner: windows-latest
+            targets: --target windows-amd64 --target windows-arm64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
-      - name: Verify the alpha tag and its checks
-        run: |
-          set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
-          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
-          for workflow in test.yml playground.yml; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$commit" \
-              --jq '[.workflow_runs[] | select(.conclusion == "success")] | length' | grep -Eq '^[1-9][0-9]*$'
-          done
-      - uses: actions/checkout@v7
-        with:
-          ref: refs/tags/${{ inputs.tag }}
-          path: release-source
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version-file: release-source/go.mod
-          cache-dependency-path: release-source/go.sum
-      - name: Build and check installers
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            packaging/wizard/go.sum
+      - name: Install Linux graphics headers
+        if: runner.os == 'Linux'
         run: |
-          python3 packaging/build-installers.py --source release-source --version "$RELEASE_TAG" --output release-assets
-          cd release-assets
-          sha256sum --check SHA256SUMS.txt
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev pkg-config xvfb xauth xdotool libgl1-mesa-dri
+      - name: Test setup and package the CLI
+        shell: bash
+        run: |
+          (cd packaging/wizard && go test -count=1 -tags ci ./...)
+          bash build.sh --packages-only --require-gui --version "$VERSION" ${{ matrix.targets }}
+      - name: Verify the packaged Linux wizard and terminal installer
+        if: runner.os == 'Linux'
+        run: timeout 60 xvfb-run -a bash packaging/test-linux-setup.sh dist/packages/*-linux-*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.runner }}
+          path: |
+            dist/packages/*.zip
+            dist/packages/*.tar.gz
+          if-no-files-found: error
+
+  assemble:
+    needs: [verify, native]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: incoming
+      - name: Assemble and verify the static website
+        run: |
+          bash build.sh --version "$VERSION" --assemble incoming
+          (cd website/out/downloads && sha256sum --check SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: website
+          path: website/out/
+          if-no-files-found: error
+
+  publish:
+    if: inputs.tag != ''
+    needs: [verify, assemble]
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: website
+          path: site
       - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
         run: |
-          gh release create "$RELEASE_TAG" release-assets/* --verify-tag --prerelease \
-            --repo "$GITHUB_REPOSITORY" --title "Singularity $RELEASE_TAG" \
-            --notes "Installers for macOS, Windows, and Linux. Extract the archive for your platform and run install.sh or install.cmd. Git is required."
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$VERSION" --jq .sha)" == "$COMMIT" ]]
+          cd site/downloads
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$VERSION" ./*.zip ./*.tar.gz SHA256SUMS.txt manifest.json --verify-tag --prerelease \
+            --repo "$GITHUB_REPOSITORY" --title "Singularity $VERSION" \
+            --notes "Extract the entire archive and open SingularitySetup.exe, Singularity Setup.app or ./SingularitySetup. Terminal installers are included. Git is required. Alpha builds have no publisher signature or notarization."

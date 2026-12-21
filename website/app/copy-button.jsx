@@ -1,24 +1,27 @@
 'use client';
 
+import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-export default function CopyButton({ value }) {
-  const [status, setStatus] = useState('Copy');
-
+export default function CopyButton({ value, label = 'Copy code' }) {
+  const [message, setMessage] = useState('');
   useEffect(() => {
-    if (status === 'Copy') return;
-    const timer = setTimeout(() => setStatus('Copy'), 2200);
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(''), 2000);
     return () => clearTimeout(timer);
-  }, [status]);
+  }, [message]);
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(value);
-      setStatus('Copied');
+      await navigator.clipboard.writeText(value || window.location.href);
+      setMessage('Copied');
     } catch {
-      setStatus('Select to copy');
+      setMessage(value ? 'Select code to copy' : 'Copy the address bar');
     }
   }
 
-  return <button type="button" className="copy" onClick={copy} aria-live="polite">{status}</button>;
+  return <button className="copy" type="button" title={label} aria-label={label} onClick={copy}>
+    <span aria-live="polite">{message}</span>
+    {message === 'Copied' ? <Check size={16}/> : <Copy size={16}/>}
+  </button>;
 }

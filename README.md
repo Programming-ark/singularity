@@ -11,15 +11,54 @@ username. The alpha is intended for local experimentation.
 
 ## Download and install
 
-Download the installer for your OS and processor from the
-[GitHub releases page](https://github.com/Programming-ark/singularity/releases).
-Installers bundle the prebuilt CLI for macOS, Windows, and Linux on x64 and
-ARM64. Install Git and make sure it is on your PATH.
+Install Git and check `git --version`. Choose your OS and processor (x64 or
+ARM64) under **Downloads** in the guide
+or on [GitHub releases](https://github.com/Programming-ark/singularity/releases).
+Compare the archive's SHA-256 with `SHA256SUMS.txt` and extract all files
+together. Alpha builds have no publisher signature or Apple notarization.
 
-Extract the installer archive. On macOS or Linux, run `sh install.sh` and
-follow the PATH instructions if prompted. On Windows, run `.\install.cmd`
-from PowerShell, then open a fresh terminal. Run `singularity --help` to
-verify the installation.
+| OS | Desktop wizard | Terminal installer | Default folder |
+| --- | --- | --- | --- |
+| Windows | `SingularitySetup.exe` | `.\install.cmd` in PowerShell | `%LOCALAPPDATA%\Singularity\bin` |
+| macOS | `Singularity Setup.app` | `sh install.sh` | `~/.local/bin` |
+| Linux | `./SingularitySetup` | `sh install.sh` | `~/.local/bin` |
+
+For **Wizard + terminal** packages, choose a folder and click **Install**.
+Windows can add the folder to your user PATH. Setup asks before replacing
+an existing file. The progress bar tracks bytes copied and the remaining
+steps, including checksum verification. At **100% complete**, use **Copy PATH
+command** if offered. In Bash or Zsh, add it to your profile if needed.
+
+For **Terminal only** packages, older releases or headless machines, run
+the script in the extracted directory. It replaces the CLI in the default
+folder. Follow the PATH instructions and open a new terminal.
+
+Check `singularity --help`. If an older release lacks `start`, `finish`,
+`config` or `shell`, build the current CLI with `go build -o shell/singularity .`
+(`shell/singularity.exe` on Windows) and add the `shell` folder to PATH.
+
+## Build the CLI, installers and website
+
+Use Bash or Git Bash from the repository root with Go 1.27.3+, Python 3.10+,
+Node.js 24, npm and the [native Fyne build tools](packaging/README.md).
+On Windows x64 the build downloads and verifies LLVM MinGW if needed.
+It caches the compiler under `dist/toolchains/` for future builds.
+
+```bash
+bash build.sh
+```
+
+This compiles the CLI into `dist/bin/<target>/` for all six targets and
+exports the documentation to `website/out/`. The [installation guide](website/content/installation.md)
+links to the generated archives and SHA-256 checksums under `website/out/downloads/`
+when rendered on the site. Native builds include the wizard. Cross-target
+builds include it when a suitable compiler is configured.
+
+Use `bash build.sh --terminal-only` to skip graphics dependencies,
+`--linux-docker` to build both Linux wizards with Docker, or `--packages-only`
+to write `dist/packages/` and skip the site. See the
+[packaging guide](packaging/README.md) for release builds that require
+a wizard in every archive.
 
 ## Shell and inbox
 
@@ -36,7 +75,7 @@ example path with your checkout directory. The build step requires Go.
 Skip it if you already have an up-to-date `shell/singularity.exe`.
 
 ```bash
-cd /z/projects/singular
+cd ~/projects/singularity
 go build -o shell/singularity.exe .
 export PATH="$PWD/shell:$PATH"
 source <(singularity shell bash)
@@ -47,7 +86,7 @@ To enable the prompt in future Git Bash sessions, add these lines to
 directory. Omit the export if the updated CLI is already on PATH.
 
 ```bash
-export PATH="/z/projects/singular/shell:$PATH"
+export PATH="$HOME/projects/singularity/shell:$PATH"
 source <(singularity shell bash)
 ```
 
@@ -63,7 +102,7 @@ singularity shell powershell | Out-String | Invoke-Expression
 ```
 
 ```text
-keagile@Keagile MINGW64 /z/projects/singular (user/sign-in out:1)
+alex@laptop Singularity ~/projects/singularity (user/sign-in out:1)
 $
 ```
 
@@ -104,9 +143,6 @@ the `users` domain with `users/**` and the `finance` domain with
 domain branch, select **Create Handoff**, and confirm initialization.
 
 ```sh
-git -C .singularity/repo config user.name 'Alpha Tester'
-git -C .singularity/repo config user.email 'alpha@example.test'
-
 singularity start sign-in --domain users --description 'Draft sign-in'
 
 mkdir -p users
@@ -120,6 +156,25 @@ The last command applies the committed change to the `users` domain branch.
 Your active context remains `sign-in`. Use `singularity workspace status` to
 see uncommitted changes and `singularity workspace diff --parent` to compare
 with the parent branch.
+
+## Commit identity
+
+Singularity uses your existing Git name and email. If either is missing,
+the first interactive `singularity commit` asks only for what it needs.
+It saves your answers in this workspace. These values appear in Git history.
+
+Use `singularity config` to inspect the effective values. To set both up
+front for this workspace, including in scripts, run the following command
+with your own details.
+
+```sh
+singularity config --name "Your Name" --email "you@example.com"
+```
+
+To change just one value, use `singularity config user.name "Your Name"`
+or `singularity config user.email "you@example.com"`. Omit the value to read
+it. Global Git settings and other repositories are unchanged. These
+commands require a build with `config` listed in `singularity --help`.
 
 ## Connect to a Git remote
 

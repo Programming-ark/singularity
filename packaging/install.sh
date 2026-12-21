@@ -4,7 +4,11 @@ set -eu
 source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 destination="$HOME/.local/bin"
 mkdir -p "$destination"
-install -m 0755 "$source_dir/singularity" "$destination/singularity"
+binary="$source_dir/singularity"
+if [ ! -f "$binary" ]; then
+  binary="$source_dir/Singularity Setup.app/Contents/Resources/singularity"
+fi
+install -m 0755 "$binary" "$destination/singularity"
 printf 'Installed %s\n' "$destination/singularity"
 case ":$PATH:" in
   *":$destination:"*) ;;

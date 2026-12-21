@@ -20,9 +20,9 @@ dot-source prompt.ps1 from this directory. For another shell, use
 `singularity shell prompt` as a plain-text segment.
 
 ```text
-keagile@Keagile MINGW64 /z/projects/singular (users/sign-in out:2)
+alex@laptop Singularity ~/projects/singularity (users/sign-in out:2)
 $
-keagile@Keagile MINGW64 /z/projects/singular (finance in:1)
+alex@laptop Singularity ~/projects/singularity (finance in:1)
 $
 ```
 

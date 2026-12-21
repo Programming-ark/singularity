@@ -17,7 +17,7 @@ func run(args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		return terminal.Help(out, "singularity", "singularity <command>", terminal.Section{
 			Title: "commands",
-			Body:  "dashboard   Summarize tasks and handoffs by domain\nanalyze     Suggest domains for an existing Git repository\nsource      Publish or fast-forward project source\nshell       Set up Bash or PowerShell context prompts\nstatus      Show work, ownership and inbox\ninbox       Review incoming and outgoing handoffs\ncheck       Check uncommitted path ownership\nstart       Create and switch to a reflection\nswitch      Alias for checkout\ndiff        Compare with the parent\nfinish      Consolidate committed work\nhistory     List recovery points\nundo        Preview workspace restore (--apply to restore)\ninit        Configure repository governance\ncheckout    Switch logical context\ncommit      Record work in the active reflection\nworkspace   Inspect and reset workspace files\nreflection  Manage reflections\nhandoff     Inspect and review handoffs\nremote      Configure and clone Git remotes\npush        Publish the current configuration snapshot",
+			Body:  "dashboard   Summarize tasks and handoffs by domain\nanalyze     Suggest domains for an existing Git repository\nsource      Publish or fast-forward project source\nshell       Set up Bash or PowerShell context prompts\nstatus      Show work, ownership and inbox\ninbox       Review incoming and outgoing handoffs\ncheck       Check uncommitted path ownership\nstart       Create and switch to a reflection\nswitch      Alias for checkout\ndiff        Compare with the parent\nfinish      Consolidate committed work\nhistory     List recovery points\nundo        Preview workspace restore (--apply to restore)\ninit        Configure repository governance\ncheckout    Switch logical context\nconfig      View or set the workspace Git author\ncommit      Record work in the active reflection\nworkspace   Inspect and reset workspace files\nreflection  Manage reflections\nhandoff     Inspect and review handoffs\nremote      Configure and clone Git remotes\npush        Publish the current configuration snapshot",
 		})
 	}
 
@@ -44,6 +44,8 @@ func run(args []string, out io.Writer) error {
 		return command.Workspace(append([]string{"restore"}, args[1:]...), out)
 	case "switch", "checkout":
 		return command.Checkout(args[1:], out)
+	case "config":
+		return command.Config(args[1:], out)
 	case "commit":
 		return command.Commit(args[1:], out)
 	case "workspace":

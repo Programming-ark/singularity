@@ -67,8 +67,7 @@ Set a Git identity in the template's managed repository. This stays local to
 the lab and supplies author information for `singularity commit`.
 
 ```bash
-git -C .singularity/repo config user.name 'Playground Tester'
-git -C .singularity/repo config user.email 'playground@example.test'
+singularity config --name "Playground Tester" --email "playground@example.test"
 git -C .singularity/repo log -1 --oneline
 git -C .singularity/repo ls-tree -r --name-only HEAD
 ```

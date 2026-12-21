@@ -22,7 +22,46 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            packaging/wizard/go.sum
       - name: Check Git
         run: git --version
       - name: Run tests
         run: go test -count=1 ./...
+      - name: Test Fyne setup with the headless driver
+        working-directory: packaging/wizard
+        run: go test -count=1 -tags ci ./...
+      - name: Check installer code
+        working-directory: packaging/wizard
+        run: go vet -tags ci ./...
+      - name: Test installer archive layouts and assembly
+        run: python packaging/test_installers.py
+
+  installer:
+    name: Build the guide and install the Linux download
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            packaging/wizard/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Prepare a virtual desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev pkg-config xvfb xauth xdotool libgl1-mesa-dri
+      - name: Build and check the website with a native wizard
+        run: bash build.sh --target linux-amd64 --require-gui
+      - name: Install the exported archive on a virtual display
+        run: timeout 60 xvfb-run -a bash packaging/test-linux-setup.sh website/out/downloads/*-linux-amd64.tar.gz

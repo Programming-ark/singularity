@@ -6,7 +6,7 @@ if [[ -z ${_singularity_installed-} ]]; then
         local previous=$?
         _singularity_context=$(command singularity shell prompt 2>/dev/null)
         if [[ -n $_singularity_context ]]; then
-            PS1='\[\e[32m\]\u@\h \[\e[36m\]${MSYSTEM:+$MSYSTEM }\[\e[33m\]\w \[\e[95m\]${_singularity_context}\[\e[0m\]\n\$ '
+            PS1='\[\e[32m\]\u@\h \[\e[36m\]Singularity \[\e[33m\]\w \[\e[95m\]${_singularity_context}\[\e[0m\]\n\$ '
         else
             PS1=$_singularity_original
         fi

@@ -178,8 +178,7 @@ class Lab:
                 ("Proceed?", "y"),
             ],
         )
-        self.git("config", "user.name", "Playground Tester")
-        self.git("config", "user.email", "playground@example.test")
+        self.sg("config", "--name", "Playground Tester", "--email", "playground@example.test")
         self.check("initial commit count", self.git("rev-list", "--count", "HEAD"), "1")
         self.check("initial tree", self.git("ls-tree", "-r", "--name-only", "HEAD"), "")
 

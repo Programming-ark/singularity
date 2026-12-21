@@ -155,7 +155,9 @@ func (w workspaceGit) run(input string, args ...string) (string, error) {
 	cmd.Dir = w.root
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
+		// Respect the same system and global identity sources as git config.
+		key = strings.ToUpper(key)
+		if !strings.HasPrefix(key, "GIT_") || key == "GIT_CONFIG_GLOBAL" || key == "GIT_CONFIG_SYSTEM" || key == "GIT_CONFIG_NOSYSTEM" {
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}

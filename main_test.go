@@ -32,10 +32,7 @@ func TestDailyWorkflow(t *testing.T) {
 	policy := sg.RepositoryPolicy{RootBranch: "main", Domains: map[string]sg.DomainPolicy{"users": {Paths: []string{"users/**"}}, "finance": {Paths: []string{"finance/**"}, HandoffResolutionContext: "main"}}}
 	policy.CrossDomain.Strategy = "handoff"
 	must(sg.InitializeRepository(sg.PolicyPath, policy))
-	for _, entry := range []string{"user.name=Tester", "user.email=test@example.com"} {
-		k, v, _ := strings.Cut(entry, "=")
-		must(exec.Command("git", "-C", ".singularity/repo", "config", k, v).Run())
-	}
+	call("config", "--name", "Test Author", "--email", "test@example.com")
 	call("start", "login", "--domain", "users")
 	must(os.Mkdir("finance", 0755))
 	must(os.Chdir("finance"))
@@ -68,6 +65,11 @@ func TestDailyWorkflow(t *testing.T) {
 		t.Fatal(string(data))
 	}
 	call("commit", "-m", "test")
+	identity, err := exec.Command("git", "-C", ".singularity/repo", "show", "-s", "--format=%an <%ae>", "HEAD").Output()
+	must(err)
+	if strings.TrimSpace(string(identity)) != "Test Author <test@example.com>" {
+		t.Fatal(string(identity))
+	}
 	if run([]string{"finish"}, &b) == nil {
 		t.Fatal("expected handoff")
 	}

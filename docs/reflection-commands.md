@@ -58,7 +58,11 @@ singularity reflection consolidate --handoff-mode split
 
 Commit captures tracked edits and deletions plus non-ignored new files from
 the visible workspace into the active reflection's Git history. It uses your
-Git author configuration. Checkout snapshots remain separate Git tree refs
+Git author configuration. On the first interactive commit, missing name or
+email values are requested and saved locally. Inspect them with
+`singularity config`. For scripts, set both in advance with
+`singularity config --name "Your Name" --email "you@example.com"`.
+Checkout snapshots remain separate Git tree refs
 for recovering uncommitted work.
 
 Consolidation applies committed work to the active reflection's recorded

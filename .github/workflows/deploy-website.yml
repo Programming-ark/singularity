@@ -1,0 +1,110 @@
+name: Deploy website via FTP
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful installer build run ID (defaults to latest on this branch)
+        required: false
+        type: string
+      directory:
+        description: Existing website directory relative to the FTP login
+        type: string
+        default: '.'
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: website-ftp
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Select a successful website build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$RUN_ID" ]]; then
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml \
+              --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          fi
+          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Run Build installers and publish alpha first, or supply a valid run ID."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq 'select(.path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and .conclusion == "success") | .id' \
+            | grep -Fx "$RUN_ID"
+          echo "id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: website
+          path: site
+          run-id: ${{ steps.build.outputs.id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify the website and installer checksums
+        working-directory: site
+        run: |
+          test -s index.html
+          test -s docs/installation/index.html
+          cd downloads
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Upload the static export over explicit FTPS
+        working-directory: site
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIRECTORY: ${{ inputs.directory }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import ssl
+          from ftplib import FTP_TLS, error_perm
+          from pathlib import Path
+
+          for key in ("FTP_HOST", "FTP_USERNAME", "FTP_PASSWORD"):
+              if not os.environ.get(key):
+                  raise SystemExit(f"Missing repository secret {key}")
+
+          destination = os.environ["FTP_DIRECTORY"]
+          if destination.startswith("/") or ".." in destination.split("/"):
+              raise SystemExit("Choose a directory under the FTP login directory.")
+
+          files = [p for p in Path(".").rglob("*") if p.is_file()]
+          # Upload dependencies before pages, with the homepage last.
+          files.sort(key=lambda p: (p.name == "index.html" and p.parent == Path("."), p.suffix == ".html", p))
+          with FTP_TLS(context=ssl.create_default_context(), timeout=60) as ftp:
+              ftp.connect(os.environ["FTP_HOST"], 21)
+              ftp.login(os.environ["FTP_USERNAME"], os.environ["FTP_PASSWORD"])
+              ftp.prot_p()
+              ftp.cwd(destination)
+              root = ftp.pwd()
+              for folder in sorted({p.parent for p in files}):
+                  ftp.cwd(root)
+                  for part in folder.parts:
+                      try:
+                          ftp.cwd(part)
+                      except error_perm as err:
+                          if not str(err).startswith("550"):
+                              raise
+                          ftp.mkd(part)
+                          ftp.cwd(part)
+              ftp.cwd(root)
+              for path in files:
+                  with path.open("rb") as stream:
+                      ftp.storbinary("STOR " + path.as_posix(), stream, blocksize=131072)
+          print(f"Uploaded {len(files)} files.")
+          PY

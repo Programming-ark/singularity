@@ -55,3 +55,20 @@ The export check validates the archive links, versioned filenames and
 checksums. Only the selected build's archives are included in `out/downloads/`.
 Deploy the entire `out/` directory together. See the
 [packaging guide](../packaging/README.md) for the native builds and release workflow.
+
+## Deploy over FTP
+
+1. Set repository secrets `FTP_HOST` (hostname only), `FTP_USERNAME` and
+   `FTP_PASSWORD`. The server must support explicit FTPS on port 21 with a
+   trusted certificate.
+2. Run **Build installers and publish alpha** in GitHub Actions. Leave the
+   tag blank to build without creating a release.
+3. Run **Deploy website via FTP** on the same branch. Leave the run ID blank
+   to use its latest successful installer build, or supply the numeric run ID
+   from a successful build URL. The website artifact must still be available.
+4. Use `.` if the FTP login opens in the website root. Otherwise enter an
+   existing directory such as `public_html` relative to the login directory.
+
+The workflow verifies installer checksums and uploads the contents of the
+website artifact. Matching paths are overwritten. Other server files remain
+in place. The site expects to be served at the domain root.
